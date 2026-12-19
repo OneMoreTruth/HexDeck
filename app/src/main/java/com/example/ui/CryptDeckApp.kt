@@ -369,6 +369,7 @@ fun CryptDeckApp(
                             onBlockFriend = viewModel::blockFriend
                         )
                         BottomTab.FRIENDS -> FriendsScreen(
+                            ownFriendCode = player.friendCode,
                             friends = friends,
                             requests = friendRequests,
                             onSendRequest = viewModel::sendFriendRequest,

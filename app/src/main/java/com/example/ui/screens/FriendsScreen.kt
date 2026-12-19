@@ -42,6 +42,7 @@ import com.example.ui.theme.ZincBorder
 
 @Composable
 fun FriendsScreen(
+    ownFriendCode: String,
     friends: List<FriendProfile>,
     requests: List<FriendRequest>,
     onSendRequest: (String) -> Unit,
@@ -56,6 +57,19 @@ fun FriendsScreen(
     ) {
         Text("Friends", style = androidx.compose.material3.MaterialTheme.typography.displayMedium)
         Text("Only accepted friends can send or receive trades.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall.copy(color = AshGray))
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CryptSurface)
+                .border(1.dp, CoinGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp)).padding(14.dp)
+        ) {
+            Text("YOUR FRIEND CODE", color = AshGray, fontSize = 11.sp, letterSpacing = 1.sp)
+            Text(
+                text = ownFriendCode.ifBlank { "Generating your code..." },
+                color = CoinGold,
+                fontSize = 22.sp,
+                letterSpacing = 1.5.sp
+            )
+            Text("Share this code so another player can add you.", color = AshGray, fontSize = 12.sp)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = friendCode,
