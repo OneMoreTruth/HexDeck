@@ -1,0 +1,80 @@
+package com.example.config
+
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.Color
+import com.example.R
+import com.example.model.Rarity
+import com.example.ui.theme.RarityCommonColor
+import com.example.ui.theme.RarityLegendaryGold
+import com.example.ui.theme.RarityRareColor
+import com.example.ui.theme.RarityUltraRareColor
+import com.example.ui.theme.RarityUncommonColor
+
+/**
+ * Centralized timing, tear threshold, texture path, and rarity light-leak configs
+ * for the interactive 3D Pack Opening & Rip Reveal experience.
+ */
+object PackOpeningConfig {
+    /** Single swap point for the booster pack foil texture image. */
+    @DrawableRes
+    val PACK_TEXTURE_RES_ID: Int = R.drawable.pack_hexdeck
+
+    /** Exact aspect ratio of the imported 1024x1536 HEXDECK booster pack image (2:3). */
+    const val PACK_ASPECT_RATIO: Float = 1024f / 1536f
+
+    /** Vertical position (0..1) of the top tear seam beneath the crimp. */
+    const val TEAR_LINE_FRACTION: Float = 0.125f
+
+    /** Horizontal drag progress (0..1) required to snap the foil strip completely free. */
+    const val TEAR_COMPLETE_THRESHOLD: Float = 0.72f
+
+    // Stage timing constants (ms)
+    const val RIP_SLICE_DURATION_MS: Int = 520
+    const val LIGHT_LEAK_SURGE_MS: Int = 620
+    const val CARD_EXTRACT_MS: Int = 640
+    const val SHAKE_DURATION_MS: Int = 460
+    const val SPECULAR_SWEEP_MS: Int = 3400
+
+    /** Maximum 3D tilt angle (degrees) when inspecting/dragging the sealed pack. */
+    const val MAX_TILT_DEGREES: Float = 16f
+}
+
+data class RarityLightLeakSpec(
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val coreColor: Color,
+    val shouldShake: Boolean
+)
+
+fun getRarityLightLeakSpec(rarity: Rarity): RarityLightLeakSpec = when (rarity) {
+    Rarity.COMMON -> RarityLightLeakSpec(
+        primaryColor = RarityCommonColor,
+        secondaryColor = Color(0xFFD4D4D8),
+        coreColor = Color(0xFFF4F4F5),
+        shouldShake = false
+    )
+    Rarity.UNCOMMON -> RarityLightLeakSpec(
+        primaryColor = RarityUncommonColor,
+        secondaryColor = Color(0xFF34D399),
+        coreColor = Color(0xFFECFDF5),
+        shouldShake = false
+    )
+    Rarity.RARE -> RarityLightLeakSpec(
+        primaryColor = RarityRareColor,
+        secondaryColor = Color(0xFFEF4444),
+        coreColor = Color(0xFFFEE2E2),
+        shouldShake = false
+    )
+    Rarity.ULTRA_RARE -> RarityLightLeakSpec(
+        primaryColor = RarityUltraRareColor,
+        secondaryColor = Color(0xFFC084FC),
+        coreColor = Color(0xFFF3E8FF),
+        shouldShake = true
+    )
+    Rarity.LEGENDARY -> RarityLightLeakSpec(
+        primaryColor = RarityLegendaryGold,
+        secondaryColor = RarityRareColor,
+        coreColor = Color(0xFFFFFBEB),
+        shouldShake = true
+    )
+}

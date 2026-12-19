@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">HexDeck</string>
+    <string name="tab_pack">Pack</string>
+    <string name="tab_binder">Binder</string>
+    <string name="tab_battle">Battle</string>
+    <string name="tab_trade">Trade</string>
+    <string name="coins_label">Coins</string>
+    <string name="shards_label">Shards</string>
+    <string name="pack_standard_title">Standard Crypt</string>
+    <string name="pack_blood_moon_title">Blood Moon</string>
+    <string name="pack_tap_to_tear">Tap pack to tear seal</string>
+    <string name="pack_flip_all">Flip All</string>
+    <string name="pack_open_another">Return to Vault</string>
+    <string name="badge_new">NEW</string>
+    <string name="badge_duplicate">DUP</string>
+    <string name="binder_title">Grimoire Binder</string>
+    <string name="binder_locked">\???</string>
+    <string name="action_sacrifice">Sacrifice Duplicate</string>
+    <string name="action_craft">Craft Card</string>
+    <string name="battle_title">Blood Arena</string>
+    <string name="battle_start">Enter Clash</string>
+    <string name="battle_auto_pick">Auto-Pick</string>
+    <string name="battle_next_round">Next Round</string>
+    <string name="battle_finish">View Spoils</string>
+    <string name="trade_title">Shadow Exchange</string>
+    <string name="trade_marketplace">Marketplace</string>
+    <string name="trade_my_trades">My Trades</string>
+    <string name="trade_direct">Direct Trade</string>
+    <string name="trade_fair_warning">Uneven Rarity: This exchange crosses rarity tiers.</string>
+</resources>

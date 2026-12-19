@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Clean monochrome booster pack silhouette for Android status bar notifications -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M5,2 L6.5,4 L8,2 L9.5,4 L11,2 L12.5,4 L14,2 L15.5,4 L17,2 L18.5,4 L19,4 L19,20 L18.5,20 L17,22 L15.5,20 L14,22 L12.5,20 L11,22 L9.5,20 L8,22 L6.5,20 L5,22 L5,2 Z M7,6.5 L7,17.5 L17,17.5 L17,6.5 Z M12,8 L14.5,12 L12,16 L9.5,12 Z" />
+</vector>

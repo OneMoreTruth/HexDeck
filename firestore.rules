@@ -1,0 +1,242 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 20 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+             data.shards is int && data.shards >= 0 && data.shards <= 100000000 &&
+             data.wins is int && data.wins >= 0 &&
+             data.losses is int && data.losses >= 0 &&
+             data.packsOpened is int && data.packsOpened >= 0 &&
+             (!('freePacks' in data) || (data.freePacks is int && data.freePacks >= 0 && data.freePacks <= 10000)) &&
+             (!('lastTimedPackClaimAt' in data) || data.lastTimedPackClaimAt == null || isValidTimestamp(data.lastTimedPackClaimAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOwnedCard(data, cardId) {
+      return data.cardId is string &&
+             data.cardId == cardId &&
+             data.quantity is int && data.quantity >= 0 && data.quantity <= 99999 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTradeListing(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 60 &&
+             data.sellerCode is string && data.sellerCode.size() >= 4 && data.sellerCode.size() <= 20 &&
+             data.offeredCardId is string && data.offeredCardId.size() >= 1 && data.offeredCardId.size() <= 128 &&
+             data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED'] &&
+             (!('wantedCardId' in data) || data.wantedCardId == null || (data.wantedCardId is string && data.wantedCardId.size() >= 1 && data.wantedCardId.size() <= 128)) &&
+             (!('wantedCoins' in data) || data.wantedCoins == null || (data.wantedCoins is int && data.wantedCoins > 0 && data.wantedCoins <= 10000000)) &&
+             (!('targetFriendCode' in data) || data.targetFriendCode == null || (data.targetFriendCode is string && data.targetFriendCode.size() >= 1 && data.targetFriendCode.size() <= 30)) &&
+             (!('buyerId' in data) || data.buyerId == null || (data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBattleMatch(data) {
+      return data.mode in ['PUBLIC', 'FRIEND'] &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 16 &&
+             data.status in ['WAITING', 'RESOLVED', 'CANCELLED'] &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+             data.hostCode is string && data.hostCode.size() >= 4 && data.hostCode.size() <= 20 &&
+             data.hostDeck is list && data.hostDeck.size() == 3 &&
+             data.categories is list && data.categories.size() == 3 &&
+             (!('guestId' in data) || data.guestId == null || (data.guestId is string && data.guestId.size() >= 1 && data.guestId.size() <= 128)) &&
+             (!('guestName' in data) || data.guestName == null || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 60)) &&
+             (!('guestCode' in data) || data.guestCode == null || (data.guestCode is string && data.guestCode.size() >= 4 && data.guestCode.size() <= 20)) &&
+             (!('guestDeck' in data) || data.guestDeck == null || (data.guestDeck is list && data.guestDeck.size() == 3)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'createdAt', 'updatedAt']) &&
+                       incoming().freePacks <= 5 &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'lastTimedPackClaimAt', 'updatedAt']) &&
+                       (!('freePacks' in incoming()) || ('freePacks' in existing() ? incoming().freePacks <= existing().freePacks : incoming().freePacks <= 5)) &&
+                       (!('lastTimedPackClaimAt' in incoming().diff(existing()).affectedKeys()) ||
+                        !('lastTimedPackClaimAt' in existing()) ||
+                        existing().lastTimedPackClaimAt == null ||
+                        request.time >= existing().lastTimedPackClaimAt + duration.value(4, 'h'));
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/collection/{cardId} ---
+      match /collection/{cardId} {
+        allow get: if isOwner(userId) && isValidId(cardId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         incoming().keys().hasAll(['cardId', 'quantity', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['cardId', 'quantity', 'updatedAt']) &&
+                         isValidOwnedCard(incoming(), cardId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         isValidOwnedCard(incoming(), cardId) &&
+                         incoming().cardId == existing().cardId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(cardId);
+      }
+    }
+
+    // --- /cards/{cardId} ---
+    // Shared trading card catalog: authenticated users may read; only server/console may write.
+    match /cards/{cardId} {
+      allow get: if isSignedIn() && isValidId(cardId);
+      allow list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    // --- /trade_listings/{listingId} ---
+    match /trade_listings/{listingId} {
+      allow get: if isSignedIn() &&
+                    isValidId(listingId) &&
+                    (existing().status == 'ACTIVE' ||
+                     existing().sellerId == request.auth.uid ||
+                     ('buyerId' in existing() && existing().buyerId == request.auth.uid));
+
+      // Rules are not filters: client queries MUST include .whereEqualTo("status", "ACTIVE")
+      allow list: if isSignedIn() && existing().status == 'ACTIVE';
+
+      allow create: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       incoming().sellerId == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll(['sellerId', 'sellerName', 'sellerCode', 'offeredCardId', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['sellerId', 'sellerName', 'sellerCode', 'offeredCardId', 'wantedCardId', 'wantedCoins', 'targetFriendCode', 'status', 'buyerId', 'createdAt', 'updatedAt']) &&
+                       isValidTradeListing(incoming()) &&
+                       (('wantedCardId' in incoming() && incoming().wantedCardId != null) ||
+                        ('wantedCoins' in incoming() && incoming().wantedCoins != null));
+
+      allow update: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       isValidTradeListing(incoming()) &&
+                       existing().status == 'ACTIVE' &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Seller cancels their own active listing
+                         (existing().sellerId == request.auth.uid &&
+                          incoming().status == 'CANCELLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Action 2: Another authenticated user accepts an active listing
+                         (existing().sellerId != request.auth.uid &&
+                          incoming().status == 'COMPLETED' &&
+                          incoming().buyerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       existing().sellerId == request.auth.uid;
+    }
+
+    // --- /battle_matches/{matchId} ---
+    match /battle_matches/{matchId} {
+      allow get: if isSignedIn() &&
+                    isValidId(matchId) &&
+                    (existing().status == 'WAITING' ||
+                     existing().hostId == request.auth.uid ||
+                     ('guestId' in existing() && existing().guestId == request.auth.uid));
+
+      // Rules are not filters: client queries MUST filter by status == 'WAITING' or hostId == uid
+      allow list: if isSignedIn() &&
+                     (existing().status == 'WAITING' ||
+                      existing().hostId == request.auth.uid ||
+                      ('guestId' in existing() && existing().guestId == request.auth.uid));
+
+      allow create: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().keys().hasAll(['mode', 'roomCode', 'status', 'hostId', 'hostName', 'hostCode', 'hostDeck', 'categories', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['mode', 'roomCode', 'status', 'hostId', 'hostName', 'hostCode', 'hostDeck', 'categories', 'createdAt', 'updatedAt']) &&
+                       isValidBattleMatch(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       isValidBattleMatch(incoming()) &&
+                       existing().status == 'WAITING' &&
+                       incoming().mode == existing().mode &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().hostName == existing().hostName &&
+                       incoming().hostCode == existing().hostCode &&
+                       incoming().hostDeck == existing().hostDeck &&
+                       incoming().categories == existing().categories &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Host cancels waiting room
+                         (existing().hostId == request.auth.uid &&
+                          incoming().status == 'CANCELLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Another authenticated player joins and resolves match
+                         (existing().hostId != request.auth.uid &&
+                          incoming().status == 'RESOLVED' &&
+                          incoming().guestId == request.auth.uid &&
+                          incoming().guestDeck is list && incoming().guestDeck.size() == 3 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'guestId', 'guestName', 'guestCode', 'guestDeck', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       existing().hostId == request.auth.uid;
+    }
+  }
+}

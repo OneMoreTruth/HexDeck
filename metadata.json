@@ -1,0 +1,6 @@
+{
+  "name": "HexDeck",
+  "description": "Dark gothic horror trading card game with animated pack opening, collection binder, crafting, 3-round stat battles, and trading.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
