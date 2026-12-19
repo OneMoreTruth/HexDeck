@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Style
@@ -67,6 +69,7 @@ import com.example.ui.screens.MarketplaceScreen
 import kotlinx.coroutines.launch
 import com.example.ui.screens.PackScreen
 import com.example.ui.screens.TradeScreen
+import com.example.ui.screens.FriendsScreen
 import com.example.ui.screens.TutorialOverlay
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
@@ -84,7 +87,11 @@ fun CryptDeckApp(
     val player by viewModel.player.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val collection by viewModel.collection.collectAsStateWithLifecycle()
+    val recentPullCardIds by viewModel.recentPullCardIds.collectAsStateWithLifecycle()
     val trades by viewModel.trades.collectAsStateWithLifecycle()
+    val friends by viewModel.friends.collectAsStateWithLifecycle()
+    val friendRequests by viewModel.friendRequests.collectAsStateWithLifecycle()
+    val tradeHistory by viewModel.tradeHistory.collectAsStateWithLifecycle()
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val packStage by viewModel.packStage.collectAsStateWithLifecycle()
     val selectedPackTier by viewModel.selectedPackTier.collectAsStateWithLifecycle()
@@ -95,15 +102,28 @@ fun CryptDeckApp(
     val botDifficulty by viewModel.botDifficulty.collectAsStateWithLifecycle()
     val waitingMatches by viewModel.waitingMatches.collectAsStateWithLifecycle()
     val battleStage by viewModel.battleStage.collectAsStateWithLifecycle()
+    val recentPulls = remember(recentPullCardIds, catalog) {
+        recentPullCardIds.mapNotNull { id -> catalog.firstOrNull { it.id == id } }
+    }
 
     val context = LocalContext.current
     val prefs = remember(context) {
         context.getSharedPreferences("hexdeck_prefs", Context.MODE_PRIVATE)
     }
+    val todayKey = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showTutorial by remember { mutableStateOf(false) }
     var checkedTutorialForUser by remember { mutableStateOf<String?>(null) }
+    var dailyBonusClaimedKey by remember(player.userId) {
+        mutableStateOf(
+            if (player.userId.isNotBlank()) prefs.getString("daily_bonus_${player.userId}", null)
+            else null
+        )
+    }
+    val dailyBonusAvailable = player.userId.isNotBlank() && dailyBonusClaimedKey != todayKey
 
     LaunchedEffect(player.userId) {
         val uid = player.userId
@@ -182,18 +202,23 @@ fun CryptDeckApp(
             ) {
                 BottomTab.entries.forEach { tab ->
                     val selected = currentTab == tab
+                    val tabLabel = when (tab) {
+                        BottomTab.PACK -> "Crypt"
+                        else -> tab.label
+                    }
                     val icon = when (tab) {
                         BottomTab.PACK -> if (selected) Icons.Filled.Style else Icons.Outlined.Style
                         BottomTab.MARKET -> if (selected) Icons.Filled.Storefront else Icons.Outlined.Storefront
                         BottomTab.BINDER -> if (selected) Icons.Filled.MenuBook else Icons.Outlined.MenuBook
                         BottomTab.BATTLE -> if (selected) Icons.Filled.Shield else Icons.Outlined.Shield
                         BottomTab.TRADE -> if (selected) Icons.Filled.SwapHoriz else Icons.Outlined.SwapHoriz
+                        BottomTab.FRIENDS -> if (selected) Icons.Filled.People else Icons.Outlined.People
                     }
                     NavigationBarItem(
                         selected = selected,
                         onClick = { viewModel.selectTab(tab) },
-                        icon = { Icon(icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)) },
+                        icon = { Icon(icon, contentDescription = tabLabel) },
+                        label = { Text(tabLabel, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = BoneWhite,
                             selectedTextColor = CrimsonPrimary,
@@ -233,6 +258,7 @@ fun CryptDeckApp(
                         BottomTab.PACK -> PackScreen(
                             player = player,
                             catalog = catalog,
+                            recentPulls = recentPulls,
                             stage = packStage,
                             selectedTier = selectedPackTier,
                             notificationsEnabled = notificationsEnabled,
@@ -276,7 +302,17 @@ fun CryptDeckApp(
                             onRevealCard = viewModel::revealPulledCard,
                             onFlipAll = viewModel::flipAllPulledCards,
                             onCloseReveal = viewModel::closePackReveal,
-                            onOpenMarketplace = { viewModel.selectTab(BottomTab.MARKET) }
+                            onOpenMarketplace = { viewModel.selectTab(BottomTab.MARKET) },
+                            dailyBonusAvailable = dailyBonusAvailable,
+                            onClaimDailyBonus = {
+                                val uid = player.userId
+                                if (uid.isNotBlank()) {
+                                    viewModel.claimDailyLoginBonus {
+                                        prefs.edit().putString("daily_bonus_$uid", todayKey).apply()
+                                        dailyBonusClaimedKey = todayKey
+                                    }
+                                }
+                            }
                         )
                         BottomTab.MARKET -> MarketplaceScreen(
                             player = player,
@@ -292,7 +328,6 @@ fun CryptDeckApp(
                             onSetOwnershipFilter = viewModel::setOwnershipFilter,
                             onSetRarityFilter = viewModel::setRarityFilter,
                             onSacrificeDuplicate = viewModel::sacrificeDuplicate,
-                            onCraftCard = viewModel::craftCard
                         )
                         BottomTab.BATTLE -> BattleScreen(
                             player = player,
@@ -323,9 +358,22 @@ fun CryptDeckApp(
                             catalog = catalog,
                             collection = collection,
                             trades = trades,
+                            friends = friends,
+                            friendRequests = friendRequests,
+                            tradeHistory = tradeHistory,
                             onAcceptTrade = viewModel::acceptTrade,
                             onCancelTrade = viewModel::cancelTradeListing,
-                            onCreateTrade = viewModel::createTradeListing
+                            onCreateTrade = viewModel::createTradeListing,
+                            onSendFriendRequest = viewModel::sendFriendRequest,
+                            onRespondToFriendRequest = viewModel::respondToFriendRequest,
+                            onBlockFriend = viewModel::blockFriend
+                        )
+                        BottomTab.FRIENDS -> FriendsScreen(
+                            friends = friends,
+                            requests = friendRequests,
+                            onSendRequest = viewModel::sendFriendRequest,
+                            onRespond = viewModel::respondToFriendRequest,
+                            onBlock = viewModel::blockFriend
                         )
                     }
                 }

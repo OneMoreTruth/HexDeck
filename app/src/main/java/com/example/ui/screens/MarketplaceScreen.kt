@@ -25,11 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +72,9 @@ import com.example.config.PackOpeningConfig
 import com.example.model.PackTier
 import com.example.model.PlayerProfile
 import com.example.model.Rarity
+import com.example.model.formatCount
+import com.example.ui.components.GemsComingSoonDialog
+import com.example.ui.components.PackDropRatesDialog
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CinzelFontFamily
@@ -79,14 +85,15 @@ import com.example.ui.theme.Obsidian
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.RarityLegendaryGold
 import com.example.ui.theme.ShardViolet
+import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.ZincBorder
 
 private enum class MarketFilter(val label: String) {
     ALL("All Packs"),
     COINS("Coins"),
     SHARDS("Shards"),
-    HIGH_ODDS("High Odds"),
-    POOL_BIAS("Pool Bias")
+    GEMS("Gems (Soon)"),
+    HIGH_ODDS("High Odds")
 }
 
 @Composable
@@ -98,22 +105,20 @@ fun MarketplaceScreen(
 ) {
     var activeFilter by remember { mutableStateOf(MarketFilter.ALL) }
     var inspectedPack by remember { mutableStateOf<PackTier?>(null) }
+    var dropRatesPack by remember { mutableStateOf<PackTier?>(null) }
+    var showGemsComingSoon by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
     val filteredPacks = remember(activeFilter) {
         when (activeFilter) {
             MarketFilter.ALL -> PackTier.entries
-            MarketFilter.COINS -> PackTier.entries.filter { !it.usesShards }
+            MarketFilter.COINS -> PackTier.entries.filter { !it.usesShards && !it.isGemsOnly }
             MarketFilter.SHARDS -> PackTier.entries.filter { it.usesShards }
+            MarketFilter.GEMS -> PackTier.entries.filter { it.acceptsGems }
             MarketFilter.HIGH_ODDS -> listOf(
                 PackTier.BLOOD_MOON,
                 PackTier.BONE_BRASS_RELIQUARY,
                 PackTier.CURSED_FOIL_BUNDLE
-            )
-            MarketFilter.POOL_BIAS -> listOf(
-                PackTier.FOUND_FOOTAGE,
-                PackTier.OLD_WORLD_FOLIO,
-                PackTier.GRAVEYARD_SHIFT
             )
         }
     }
@@ -127,7 +132,7 @@ fun MarketplaceScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
+        // Header + Gems status pill
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -145,35 +150,49 @@ fun MarketplaceScreen(
                             tint = RarityLegendaryGold,
                             modifier = Modifier.size(22.dp)
                         )
-                        Text(
-                            text = "Marketplace",
-                            style = MaterialTheme.typography.displayMedium
-                        )
+                        Text("Marketplace", style = MaterialTheme.typography.displayMedium)
                     }
                     Text(
-                        text = "${PackTier.entries.size} cursed booster packs · buy & rip instantly",
+                        text = "Coins: ${formatCount(player.coins)} · Shards: ${formatCount(player.shards)}",
                         style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CryptSurface)
+                        .border(1.dp, CoinGold.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .clickable { showGemsComingSoon = true }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("market_gems_coming_soon_chip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoinGold, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = "GEMS · SOON",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = CoinGold,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
+                        )
                     )
                 }
             }
         }
 
-        // Featured Showcase Card (Cursed Foil Bundle / Blood Moon Highlight)
+        // Featured Showcase Card (Cursed Foil Bundle — honest Gem disclosure, no fake discounts)
         item {
-            val featured = PackTier.CURSED_FOIL_BUNDLE
             FeaturedPackBanner(
-                tier = featured,
-                canAfford = if (featured.usesShards) player.shards >= featured.cost else player.coins >= featured.cost,
-                catalogCount = catalogCount,
-                onInspect = { inspectedPack = featured },
-                onBuy = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onBuyPack(featured)
-                }
+                tier = PackTier.CURSED_FOIL_BUNDLE,
+                onInspect = { inspectedPack = PackTier.CURSED_FOIL_BUNDLE },
+                onShowDropRates = { dropRatesPack = PackTier.CURSED_FOIL_BUNDLE },
+                onGemsClick = { showGemsComingSoon = true }
             )
         }
 
-        // Quick Filter Chips
+        // Filter Chips
         item {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -217,17 +236,21 @@ fun MarketplaceScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 rowPacks.forEach { tier ->
-                    val balance = if (tier.usesShards) player.shards else player.coins
-                    val canAfford = balance >= tier.cost
                     MarketplacePackCard(
                         tier = tier,
-                        canAfford = canAfford,
+                        player = player,
                         catalogCount = catalogCount,
                         onInspect = { inspectedPack = tier },
+                        onShowDropRates = { dropRatesPack = tier },
                         onBuy = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onBuyPack(tier)
+                            if (tier.isGemsOnly) {
+                                showGemsComingSoon = true
+                            } else {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onBuyPack(tier)
+                            }
                         },
+                        onGemsClick = { showGemsComingSoon = true },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -237,27 +260,30 @@ fun MarketplaceScreen(
             }
         }
 
-        // Footer Note
+        // Economy Transparency Footer
         item {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(CryptSurface)
-                    .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .border(1.dp, ZincBorder, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = RarityLegendaryGold,
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = RarityLegendaryGold, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Store Transparency",
+                        style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
+                    )
+                }
                 Text(
-                    text = "Earn Coins from Battle Arena clashes and Soul Shards by sacrificing duplicate cards in your Binder.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                    text = "Earn ~1–2 Standard Crypt Packs per day from Battle Arena clashes (+${AppConfig.BATTLE_WIN_COINS} Hunter / +${AppConfig.BATTLE_PVP_WIN_COINS} PvP win) and the Daily Crypt Tribute (+${AppConfig.DAILY_LOGIN_REWARD_COINS} Coins). Gems are not live yet — ${AppConfig.GEMS_PRICE_DISCLOSURE.lowercase()}.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp)
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -265,32 +291,44 @@ fun MarketplaceScreen(
     }
 
     inspectedPack?.let { tier ->
-        val balance = if (tier.usesShards) player.shards else player.coins
         PackDetailDialog(
             tier = tier,
-            canAfford = balance >= tier.cost,
+            player = player,
             catalogCount = catalogCount,
             onDismiss = { inspectedPack = null },
+            onShowDropRates = { dropRatesPack = tier },
             onBuy = {
                 inspectedPack = null
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onBuyPack(tier)
+                if (tier.isGemsOnly) {
+                    showGemsComingSoon = true
+                } else {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onBuyPack(tier)
+                }
+            },
+            onGemsClick = {
+                inspectedPack = null
+                showGemsComingSoon = true
             }
         )
+    }
+
+    dropRatesPack?.let { tier ->
+        PackDropRatesDialog(tier = tier, onDismiss = { dropRatesPack = null })
+    }
+
+    if (showGemsComingSoon) {
+        GemsComingSoonDialog(onDismiss = { showGemsComingSoon = false })
     }
 }
 
 @Composable
 private fun FeaturedPackBanner(
     tier: PackTier,
-    canAfford: Boolean,
-    catalogCount: Int,
     onInspect: () -> Unit,
-    onBuy: () -> Unit
+    onShowDropRates: () -> Unit,
+    onGemsClick: () -> Unit
 ) {
-    val canOpen = canAfford && catalogCount > 0
-    val currencyLabel = if (tier.usesShards) "SH" else "COINS"
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,20 +366,33 @@ private fun FeaturedPackBanner(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(tier.accentColor.copy(alpha = 0.2f))
-                    .border(0.75.dp, tier.accentColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(tier.accentColor.copy(alpha = 0.2f))
+                        .border(0.75.dp, tier.accentColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${tier.cost} GEMS",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = tier.accentColor,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
                 Text(
-                    text = "FEATURED DROP",
+                    text = "COMING SOON",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = tier.accentColor,
+                        color = AshGray,
                         fontSize = 8.sp,
-                        letterSpacing = 1.sp,
-                        fontWeight = FontWeight.Bold
+                        letterSpacing = 0.8.sp
                     )
                 )
             }
@@ -354,41 +405,54 @@ private fun FeaturedPackBanner(
                 maxLines = 2
             )
             Text(
-                text = "${tier.cardCount} cards · Elevated odds · +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} dup Shards",
-                style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp),
+                text = "${tier.cardCount} cards · +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} dup Shards · ${AppConfig.GEMS_PRICE_DISCLOSURE}",
+                style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 10.sp),
                 maxLines = 2
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Button(
-                onClick = onBuy,
-                enabled = canOpen,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = tier.accentColor,
-                    contentColor = Obsidian,
-                    disabledContainerColor = Color(0xFF27272A),
-                    disabledContentColor = AshGray
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("market_featured_buy_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = if (canAfford) Icons.Default.ShoppingBag else Icons.Default.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (canAfford) "BUY · ${tier.cost} $currencyLabel" else "NEED ${tier.cost} $currencyLabel",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = if (canOpen) Obsidian else AshGray,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold
+                OutlinedButton(
+                    onClick = onShowDropRates,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("market_featured_drop_rates")
+                ) {
+                    Text(
+                        text = "RATES",
+                        style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, fontSize = 10.sp),
+                        maxLines = 1
+                    )
+                }
+                Button(
+                    onClick = onGemsClick,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF27272A),
+                        contentColor = CoinGold
                     ),
-                    maxLines = 1
-                )
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(48.dp)
+                        .testTag("market_featured_buy_button")
+                ) {
+                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoinGold)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "GEMS SOON",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = CoinGold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -397,29 +461,52 @@ private fun FeaturedPackBanner(
 @Composable
 private fun MarketplacePackCard(
     tier: PackTier,
-    canAfford: Boolean,
+    player: PlayerProfile,
     catalogCount: Int,
     onInspect: () -> Unit,
+    onShowDropRates: () -> Unit,
     onBuy: () -> Unit,
+    onGemsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val balance = when {
+        tier.isGemsOnly -> player.gems
+        tier.usesShards -> player.shards
+        else -> player.coins
+    }
+    val canAfford = !tier.isGemsOnly && balance >= tier.cost
+    val missingAmount = (tier.cost - balance).coerceAtLeast(0)
     val canOpen = canAfford && catalogCount > 0
-    val currencyColor = if (tier.usesShards) ShardViolet else CoinGold
-    val currencyUnit = if (tier.usesShards) "SH" else ""
+    val currencyUnit = when {
+        tier.isGemsOnly -> "GEMS"
+        tier.usesShards -> "SH"
+        else -> "COINS"
+    }
     val badgeText = when (tier) {
         PackTier.BLOOD_MOON -> "1+ RARE"
-        PackTier.BONE_BRASS_RELIQUARY -> "SHARDS"
-        PackTier.CURSED_FOIL_BUNDLE -> "FOIL+"
+        PackTier.BONE_BRASS_RELIQUARY -> "HIGH ODDS"
+        PackTier.CURSED_FOIL_BUNDLE -> "GEMS SOON"
         PackTier.FOUND_FOOTAGE, PackTier.OLD_WORLD_FOLIO -> "BIAS"
         PackTier.GRAVEYARD_SHIFT -> "COMBAT"
         PackTier.STANDARD -> "BASE"
+    }
+    val affordabilityText = when {
+        tier.isGemsOnly -> "Gems coming soon"
+        canAfford -> "Ready to unlock"
+        tier.usesShards -> "Missing ${formatCount(missingAmount)} Shards"
+        else -> "Missing ${formatCount(missingAmount)} Coins"
+    }
+    val affordabilityColor = when {
+        tier.isGemsOnly -> CoinGold
+        canAfford -> SuccessEmerald
+        else -> CrimsonPrimary
     }
 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(ObsidianElevated)
-            .border(1.dp, tier.accentColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .border(1.dp, tier.accentColor.copy(alpha = if (canAfford) 0.65f else 0.35f), RoundedCornerShape(16.dp))
             .clickable(onClick = onInspect)
             .padding(10.dp)
             .testTag("market_pack_card_${tier.id}"),
@@ -437,15 +524,15 @@ private fun MarketplacePackCard(
                 painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
                 contentDescription = tier.title,
                 contentScale = ContentScale.Crop,
+                alpha = if (canAfford || tier.isGemsOnly) 1f else 0.72f,
                 modifier = Modifier.fillMaxSize()
             )
-            // Card count badge
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Obsidian.copy(alpha = 0.86f))
+                    .background(Obsidian.copy(alpha = 0.88f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
@@ -457,7 +544,6 @@ private fun MarketplacePackCard(
                     )
                 )
             }
-            // Specialty badge
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -477,7 +563,7 @@ private fun MarketplacePackCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(7.dp))
 
         Text(
             text = tier.shortTitle(),
@@ -490,24 +576,51 @@ private fun MarketplacePackCard(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
-        Text(
-            text = tier.poolFocus,
-            style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 10.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
+        // Clear affordability / missing amount line
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = when {
+                    tier.isGemsOnly -> Icons.Default.Schedule
+                    canAfford -> Icons.Default.CheckCircle
+                    else -> Icons.Default.Lock
+                },
+                contentDescription = null,
+                tint = affordabilityColor,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = affordabilityText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = affordabilityColor,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Primary buy / coming soon CTA
         Button(
             onClick = onBuy,
-            enabled = canOpen,
+            enabled = tier.isGemsOnly || canOpen,
             shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (tier.usesShards) ShardViolet else CrimsonPrimary,
-                contentColor = BoneWhite,
+                containerColor = when {
+                    tier.isGemsOnly -> Color(0xFF27272A)
+                    tier.usesShards -> ShardViolet
+                    else -> CrimsonPrimary
+                },
+                contentColor = if (tier.isGemsOnly) CoinGold else BoneWhite,
                 disabledContainerColor = Color(0xFF27272A),
                 disabledContentColor = AshGray
             ),
@@ -518,23 +631,74 @@ private fun MarketplacePackCard(
         ) {
             Icon(
                 imageVector = when {
+                    tier.isGemsOnly -> Icons.Default.AutoAwesome
                     !canAfford -> Icons.Default.Lock
                     tier.usesShards -> Icons.Default.Diamond
                     else -> Icons.Default.MonetizationOn
                 },
                 contentDescription = null,
-                tint = if (canOpen) currencyColor else AshGray,
-                modifier = Modifier.size(15.dp)
+                tint = when {
+                    tier.isGemsOnly -> CoinGold
+                    canOpen && tier.usesShards -> BoneWhite
+                    canOpen -> CoinGold
+                    else -> AshGray
+                },
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = if (canAfford) "BUY · ${tier.cost}${if (currencyUnit.isNotEmpty()) " $currencyUnit" else ""}"
-                else "${tier.cost}${if (currencyUnit.isNotEmpty()) " $currencyUnit" else ""}",
+                text = "${formatCount(tier.cost)} $currencyUnit",
                 style = MaterialTheme.typography.labelLarge.copy(
-                    color = if (canOpen) BoneWhite else AshGray,
-                    fontSize = 11.sp
+                    color = when {
+                        tier.isGemsOnly -> CoinGold
+                        canOpen -> BoneWhite
+                        else -> AshGray
+                    },
+                    fontSize = 10.sp
                 ),
                 maxLines = 1
+            )
+        }
+
+        // Optional dual-currency Gems badge for Bone & Brass Reliquary
+        if (!tier.isGemsOnly && tier.gemCost != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "or ${tier.gemCost} Gems (Soon)",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = CoinGold,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onGemsClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("market_gems_alt_${tier.id}")
+            )
+        }
+
+        // Dedicated per-pack Drop Rates transparency button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onShowDropRates)
+                .padding(vertical = 8.dp)
+                .testTag("market_drop_rates_${tier.id}"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Info, contentDescription = "View drop rates for ${tier.title}", tint = AshGray, modifier = Modifier.size(12.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "DROP RATES",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = AshGray,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.Bold
+                )
             )
         }
     }
@@ -543,18 +707,27 @@ private fun MarketplacePackCard(
 @Composable
 private fun PackDetailDialog(
     tier: PackTier,
-    canAfford: Boolean,
+    player: PlayerProfile,
     catalogCount: Int,
     onDismiss: () -> Unit,
-    onBuy: () -> Unit
+    onShowDropRates: () -> Unit,
+    onBuy: () -> Unit,
+    onGemsClick: () -> Unit
 ) {
-    val canOpen = canAfford && catalogCount > 0
-    val currencyLabel = if (tier.usesShards) "SHARDS" else "COINS"
-    val oddsLabels = when (tier) {
-        PackTier.BONE_BRASS_RELIQUARY -> listOf("20%", "30%", "26%", "18%", "6%")
-        PackTier.CURSED_FOIL_BUNDLE -> listOf("30%", "31%", "24%", "12%", "3%")
-        else -> listOf("65%", "22%", "9%", "3.2%", "0.8%")
+    val balance = when {
+        tier.isGemsOnly -> player.gems
+        tier.usesShards -> player.shards
+        else -> player.coins
     }
+    val canAfford = !tier.isGemsOnly && balance >= tier.cost
+    val missingAmount = (tier.cost - balance).coerceAtLeast(0)
+    val canOpen = canAfford && catalogCount > 0
+    val currencyLabel = when {
+        tier.isGemsOnly -> "GEMS"
+        tier.usesShards -> "SHARDS"
+        else -> "COINS"
+    }
+    val rates = tier.dropRates
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -599,7 +772,7 @@ private fun PackDetailDialog(
 
             Box(
                 modifier = Modifier
-                    .width(156.dp)
+                    .width(148.dp)
                     .aspectRatio(0.67f)
                     .shadow(20.dp, RoundedCornerShape(14.dp), ambientColor = tier.accentColor, spotColor = tier.accentColor)
                     .clip(RoundedCornerShape(14.dp))
@@ -615,18 +788,12 @@ private fun PackDetailDialog(
 
             Text(
                 text = tier.title,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = CinzelFontFamily,
-                    color = BoneWhite
-                ),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = CinzelFontFamily, color = BoneWhite),
                 textAlign = TextAlign.Center
             )
             Text(
                 text = tier.tagline,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = tier.accentColor,
-                    fontWeight = FontWeight.Medium
-                ),
+                style = MaterialTheme.typography.bodyMedium.copy(color = tier.accentColor, fontWeight = FontWeight.Medium),
                 textAlign = TextAlign.Center
             )
             Text(
@@ -639,11 +806,11 @@ private fun PackDetailDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                MarketOddsPill("Com", oddsLabels[0], Rarity.COMMON.color, Modifier.weight(1f))
-                MarketOddsPill("Unc", oddsLabels[1], Rarity.UNCOMMON.color, Modifier.weight(1f))
-                MarketOddsPill("Rare", oddsLabels[2], Rarity.RARE.color, Modifier.weight(1f))
-                MarketOddsPill("Ultra", oddsLabels[3], Rarity.ULTRA_RARE.color, Modifier.weight(1f))
-                MarketOddsPill("Leg", oddsLabels[4], Rarity.LEGENDARY.color, Modifier.weight(1f))
+                Rarity.entries.forEach { rarity ->
+                    val pct = rates[rarity] ?: 0.0
+                    val rateLabel = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%"
+                    MarketOddsPill(rarity.shortCode, rateLabel, rarity.color, Modifier.weight(1f))
+                }
             }
 
             Text(
@@ -652,13 +819,35 @@ private fun PackDetailDialog(
                 textAlign = TextAlign.Center
             )
 
+            if (tier.acceptsGems) {
+                Text(
+                    text = "Gem disclosure: ${AppConfig.GEMS_PRICE_DISCLOSURE}",
+                    style = MaterialTheme.typography.labelSmall.copy(color = CoinGold, fontSize = 10.sp),
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            OutlinedButton(
+                onClick = onShowDropRates,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = BoneWhite)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("FULL DROP RATES & SHARD RULES", style = MaterialTheme.typography.labelLarge.copy(color = BoneWhite, fontSize = 11.sp))
+            }
+
             Button(
                 onClick = onBuy,
-                enabled = canOpen,
+                enabled = tier.isGemsOnly || canOpen,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (tier.usesShards) ShardViolet else CrimsonPrimary,
-                    contentColor = BoneWhite,
+                    containerColor = when {
+                        tier.isGemsOnly -> Color(0xFF27272A)
+                        tier.usesShards -> ShardViolet
+                        else -> CrimsonPrimary
+                    },
+                    contentColor = if (tier.isGemsOnly) CoinGold else BoneWhite,
                     disabledContainerColor = Color(0xFF27272A),
                     disabledContentColor = AshGray
                 ),
@@ -669,6 +858,7 @@ private fun PackDetailDialog(
             ) {
                 Icon(
                     imageVector = when {
+                        tier.isGemsOnly -> Icons.Default.AutoAwesome
                         !canAfford -> Icons.Default.Lock
                         tier.usesShards -> Icons.Default.Diamond
                         else -> Icons.Default.Style
@@ -679,14 +869,32 @@ private fun PackDetailDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
+                        tier.isGemsOnly -> "${formatCount(tier.cost)} GEMS · COMING SOON"
                         catalogCount == 0 -> "AWAITING CARD CATALOG"
-                        canAfford -> "BUY & RIP · ${tier.cost} $currencyLabel"
-                        else -> "NEED ${tier.cost} $currencyLabel"
+                        canAfford -> "BUY & RIP · ${formatCount(tier.cost)} $currencyLabel"
+                        else -> "MISSING ${formatCount(missingAmount)} $currencyLabel"
                     },
                     style = MaterialTheme.typography.labelLarge.copy(
-                        color = if (canOpen) BoneWhite else AshGray
+                        color = when {
+                            tier.isGemsOnly -> CoinGold
+                            canOpen -> BoneWhite
+                            else -> AshGray
+                        }
                     )
                 )
+            }
+
+            if (!tier.isGemsOnly && tier.gemCost != null) {
+                OutlinedButton(
+                    onClick = onGemsClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(
+                        text = "OR ${tier.gemCost} GEMS · COMING SOON",
+                        style = MaterialTheme.typography.labelLarge.copy(color = CoinGold, fontSize = 11.sp)
+                    )
+                }
             }
         }
     }

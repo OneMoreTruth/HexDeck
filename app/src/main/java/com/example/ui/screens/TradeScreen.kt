@@ -64,6 +64,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.HorrorCard
+import com.example.model.FriendProfile
+import com.example.model.FriendRequest
+import com.example.model.TradeHistoryEntry
 import com.example.model.PlayerProfile
 import com.example.model.TradeListing
 import com.example.ui.components.HorrorCardView
@@ -82,18 +85,25 @@ fun TradeScreen(
     catalog: List<HorrorCard>,
     collection: Map<String, Int>,
     trades: List<TradeListing>,
+    friends: List<FriendProfile>,
+    friendRequests: List<FriendRequest>,
+    tradeHistory: List<TradeHistoryEntry>,
     onAcceptTrade: (String) -> Unit,
     onCancelTrade: (String) -> Unit,
     onCreateTrade: (offeredId: String, wantedId: String?, wantedCoins: Int?, friendCode: String?, onDone: () -> Unit) -> Unit,
+    onSendFriendRequest: (String) -> Unit,
+    onRespondToFriendRequest: (String, Boolean) -> Unit,
+    onBlockFriend: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var isDirectTradeMode by remember { mutableStateOf(false) }
     var confirmAcceptListing by remember { mutableStateOf<TradeListing?>(null) }
+    var showFriends by remember { mutableStateOf(false) }
 
     val catalogById = remember(catalog) { catalog.associateBy { it.id } }
-    val marketplace = remember(trades) { trades.filter { !it.isMine } }
+    val incomingTrades = remember(trades) { trades.filter { !it.isMine } }
     val myTrades = remember(trades) { trades.filter { it.isMine } }
     val duplicateCards = remember(catalog, collection) {
         catalog.filter { (collection[it.id] ?: 0) > 1 }
@@ -108,6 +118,10 @@ fun TradeScreen(
                         if (player.friendCode.isNotBlank()) "Your Code: ${player.friendCode}" else "Loading code...",
                         style = MaterialTheme.typography.bodySmall.copy(color = CoinGold, fontWeight = FontWeight.SemiBold)
                     )
+                    Text(
+                        "Friend-code trades only · Incoming offers are addressed to you",
+                        style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 10.sp)
+                    )
                 }
                 OutlinedButton(
                     onClick = { isDirectTradeMode = true; showCreateDialog = true },
@@ -118,6 +132,13 @@ fun TradeScreen(
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send Direct Trade", tint = if (duplicateCards.isNotEmpty()) BoneWhite else AshGray, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("DIRECT", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                }
+                OutlinedButton(
+                    onClick = { showFriends = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp).testTag("friends_button")
+                ) {
+                    Text("FRIENDS", style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp))
                 }
             }
         }
@@ -133,7 +154,7 @@ fun TradeScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Marketplace (${marketplace.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
+                text = { Text("Incoming (${incomingTrades.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
                 modifier = Modifier.testTag("trade_tab_marketplace")
             )
             Tab(
@@ -142,14 +163,20 @@ fun TradeScreen(
                 text = { Text("My Trades (${myTrades.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
                 modifier = Modifier.testTag("trade_tab_my_trades")
             )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = { Text("History (${tradeHistory.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
+                modifier = Modifier.testTag("trade_tab_history")
+            )
         }
 
         if (selectedTab == 0) {
-            if (marketplace.isEmpty()) {
-                EmptyTradesPlaceholder("No live trade listings right now.\nListings posted by signed-in players will appear here.")
+            if (incomingTrades.isEmpty()) {
+                EmptyTradesPlaceholder("No incoming friend trades.\nTrades sent to your friend code will appear here.")
             } else {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-                    items(marketplace, key = { it.id }) { listing ->
+                    items(incomingTrades, key = { it.id }) { listing ->
                         TradeListingCard(
                             listing = listing,
                             catalogById = catalogById,
@@ -161,11 +188,11 @@ fun TradeScreen(
                     }
                 }
             }
-        } else {
+        } else if (selectedTab == 1) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Button(
-                        onClick = { isDirectTradeMode = false; showCreateDialog = true },
+                        onClick = { isDirectTradeMode = true; showCreateDialog = true },
                         enabled = duplicateCards.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("post_trade_button"),
                         shape = RoundedCornerShape(14.dp),
@@ -174,7 +201,7 @@ fun TradeScreen(
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            if (duplicateCards.isNotEmpty()) "POST DUPLICATE FOR TRADE" else "NEED DUPLICATE TO POST",
+                            if (duplicateCards.isNotEmpty()) "SEND DUPLICATE TO FRIEND" else "NEED DUPLICATE TO SEND",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
                         )
                     }
@@ -192,6 +219,26 @@ fun TradeScreen(
                                 onAccept = {},
                                 onCancel = { onCancelTrade(listing.id) }
                             )
+                        }
+                    }
+                }
+            }
+        } else {
+            if (tradeHistory.isEmpty()) {
+                EmptyTradesPlaceholder("No completed or cancelled trades yet.")
+            } else {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+                    items(tradeHistory, key = { it.id }) { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CryptSurface).border(1.dp, ZincBorder, RoundedCornerShape(12.dp)).padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.offeredCardId, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
+                                Text(entry.outcome, style = MaterialTheme.typography.bodySmall.copy(color = if (entry.outcome == "COMPLETED") CoinGold else AshGray))
+                            }
+                            Text("${entry.wantedCoins?.let { "$it coins" } ?: entry.wantedCardId ?: "card swap"}", style = MaterialTheme.typography.bodySmall.copy(color = AshGray))
                         }
                     }
                 }
@@ -250,6 +297,17 @@ fun TradeScreen(
                     selectedTab = 1
                 }
             }
+        )
+    }
+
+    if (showFriends) {
+        FriendsDialog(
+            friends = friends,
+            requests = friendRequests,
+            onSendRequest = onSendFriendRequest,
+            onRespond = onRespondToFriendRequest,
+            onBlock = onBlockFriend,
+            onDismiss = { showFriends = false }
         )
     }
 }
@@ -372,6 +430,96 @@ private fun FairTradeWarningBanner() {
 private fun EmptyTradesPlaceholder(message: String) {
     Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(message, style = MaterialTheme.typography.bodyMedium.copy(color = AshGray), textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun FriendsDialog(
+    friends: List<FriendProfile>,
+    requests: List<FriendRequest>,
+    onSendRequest: (String) -> Unit,
+    onRespond: (String, Boolean) -> Unit,
+    onBlock: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var friendCode by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(CryptSurface)
+                .border(1.dp, ZincBorder, RoundedCornerShape(20.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Friends", style = MaterialTheme.typography.headlineMedium)
+            Text("Only accepted friends can send or receive trades.", style = MaterialTheme.typography.bodySmall.copy(color = AshGray))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = friendCode,
+                    onValueChange = { friendCode = it.uppercase() },
+                    label = { Text("Friend code") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CrimsonPrimary,
+                        unfocusedBorderColor = ZincBorder,
+                        focusedTextColor = BoneWhite,
+                        unfocusedTextColor = BoneWhite,
+                        focusedLabelColor = CrimsonPrimary,
+                        unfocusedLabelColor = AshGray,
+                        cursorColor = CrimsonPrimary
+                    )
+                )
+                Button(
+                    onClick = { onSendRequest(friendCode); friendCode = "" },
+                    enabled = friendCode.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                ) { Text("ADD", style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp)) }
+            }
+            if (requests.isNotEmpty()) {
+                Text("REQUESTS", style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp))
+                requests.forEach { request ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Obsidian).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(request.senderName, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
+                            Text(request.senderCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                        }
+                        if (request.recipientId == request.senderId) {
+                            Text("", modifier = Modifier.size(0.dp))
+                        } else {
+                            Button(onClick = { onRespond(request.id, true) }, contentPadding = PaddingValues(horizontal = 10.dp), colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)) { Text("ACCEPT", fontSize = 9.sp) }
+                            OutlinedButton(onClick = { onRespond(request.id, false) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("DECLINE", fontSize = 9.sp) }
+                        }
+                    }
+                }
+            }
+            Text("FRIENDS", style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp))
+            if (friends.isEmpty()) {
+                Text("No accepted friends yet.", style = MaterialTheme.typography.bodySmall.copy(color = AshGray))
+            } else {
+                friends.filter { it.status == "ACTIVE" }.forEach { friend ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Obsidian).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(friend.name, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
+                            Text(friend.friendCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                        }
+                        TextButton(onClick = { onBlock(friend.id) }) { Text("BLOCK", color = WarningAmber, fontSize = 10.sp) }
+                    }
+                }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("CLOSE", color = AshGray) }
+        }
     }
 }
 

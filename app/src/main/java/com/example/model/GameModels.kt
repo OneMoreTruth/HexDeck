@@ -161,10 +161,56 @@ data class FirestoreTradeListingDoc(
     val wantedCardId: String? = null,
     val wantedCoins: Long? = null,
     val targetFriendCode: String? = null,
+    val targetFriendId: String? = null,
+    val friendshipId: String? = null,
     val status: String = "ACTIVE",
     val buyerId: String? = null,
+    val expiresAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreFriendRequestDoc(
+    @DocumentId val id: String = "",
+    val participantIds: List<String> = emptyList(),
+    val senderId: String = "",
+    val senderName: String = "",
+    val senderCode: String = "",
+    val recipientId: String = "",
+    val recipientName: String = "",
+    val recipientCode: String = "",
+    val status: String = "PENDING",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreFriendshipDoc(
+    @DocumentId val id: String = "",
+    val memberIds: List<String> = emptyList(),
+    val memberNames: Map<String, String> = emptyMap(),
+    val memberCodes: Map<String, String> = emptyMap(),
+    val status: String = "ACTIVE",
+    val blockedBy: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreTradeHistoryDoc(
+    @DocumentId val id: String = "",
+    val participantIds: List<String> = emptyList(),
+    val sellerId: String = "",
+    val buyerId: String? = null,
+    val offeredCardId: String = "",
+    val wantedCardId: String? = null,
+    val wantedCoins: Long? = null,
+    val outcome: String = "COMPLETED",
+    @ServerTimestamp val createdAt: Timestamp? = null
 )
 
 @Keep
@@ -220,21 +266,21 @@ enum class BotDifficulty(
 ) {
     NOVICE(
         label = "Novice",
-        subtitle = "Easy · +40 Coins",
+        subtitle = "Easy · +${AppConfig.BATTLE_NOVICE_WIN_COINS} Coins",
         winCoins = AppConfig.BATTLE_NOVICE_WIN_COINS,
         lossCoins = AppConfig.BATTLE_NOVICE_LOSS_COINS,
         rivalName = "Crypt Initiate (Bot)"
     ),
     HUNTER(
         label = "Hunter",
-        subtitle = "Balanced · +60 Coins",
+        subtitle = "Balanced · +${AppConfig.BATTLE_WIN_COINS} Coins",
         winCoins = AppConfig.BATTLE_WIN_COINS,
         lossCoins = AppConfig.BATTLE_LOSS_COINS,
         rivalName = "Night Hunter (Bot)"
     ),
     NIGHTMARE(
         label = "Nightmare",
-        subtitle = "Hard · +100 Coins",
+        subtitle = "Hard · +${AppConfig.BATTLE_NIGHTMARE_WIN_COINS} Coins",
         winCoins = AppConfig.BATTLE_NIGHTMARE_WIN_COINS,
         lossCoins = AppConfig.BATTLE_NIGHTMARE_LOSS_COINS,
         rivalName = "Abyssal Lord (Bot)"
@@ -267,8 +313,8 @@ data class HorrorCard(
 
 enum class PackCurrency(val key: String, val label: String) {
     COINS("coins", "Coins"),
-    SHARDS("shards_or_premium", "Shards"),
-    BUNDLE("bundle", "Coins")
+    SHARDS("shards", "Shards"),
+    GEMS("gems", "Gems")
 }
 
 enum class PackTier(
@@ -284,7 +330,8 @@ enum class PackTier(
     val oddsDisclosure: String,
     val accentColor: Color,
     val guaranteedRarePlus: Boolean = false,
-    /** Optional per-pack drawable override; falls back to PackOpeningConfig.PACK_TEXTURE_RES_ID until custom art arrives. */
+    val gemCost: Int? = null,
+    /** Optional per-pack drawable override; falls back to PackOpeningConfig.PACK_TEXTURE_RES_ID. */
     @param:DrawableRes val artResId: Int? = null
 ) {
     STANDARD(
@@ -297,25 +344,24 @@ enum class PackTier(
         guaranteeText = "Standard odds",
         poolFocus = "Full catalog",
         currency = PackCurrency.COINS,
-        oddsDisclosure = "Uses base rarity weights; duplicates convert to Soul Shards.",
+        oddsDisclosure = "Uses base rarity weights. Duplicate burns yield Soul Shards.",
         accentColor = Color(0xFFE4E4E7),
         guaranteedRarePlus = false,
         artResId = R.drawable.pack_standard_crypt
     ),
-    BLOOD_MOON(
-        id = "blood-moon",
-        title = "Blood Moon Pack",
-        tagline = "Crimson skies, sharper teeth, and a guaranteed hit.",
-        description = "A higher-stakes pack tuned toward mid- and upper-tier nightmares, guaranteeing at least one Rare or better in every rip.",
-        cost = AppConfig.BLOOD_MOON_PACK_COST,
-        cardCount = AppConfig.BLOOD_MOON_PACK_SIZE,
-        guaranteeText = "1+ Rare or higher",
-        poolFocus = "Full catalog (weighted up)",
+    GRAVEYARD_SHIFT(
+        id = "graveyard-shift",
+        title = "Graveyard Shift Pack",
+        tagline = "Built for 1v1 clashes, not just shelf display.",
+        description = "Tuned around Top Trumps matchups, raising your odds of pulling cards with spiked Power, Health, or Speed profiles.",
+        cost = AppConfig.GRAVEYARD_SHIFT_PACK_COST,
+        cardCount = AppConfig.GRAVEYARD_SHIFT_PACK_SIZE,
+        guaranteeText = "Stat-tuned pool",
+        poolFocus = "Duelist archetypes",
         currency = PackCurrency.COINS,
-        oddsDisclosure = "Final slot rolls from Rare, Ultra Rare, or Legendary.",
-        accentColor = Color(0xFFDC2626),
-        guaranteedRarePlus = true,
-        artResId = R.drawable.pack_blood_moon
+        oddsDisclosure = "Base rarity weights; higher appearance weight for combat/speed cards.",
+        accentColor = Color(0xFF38BDF8),
+        artResId = R.drawable.pack_graveyard_shift
     ),
     FOUND_FOOTAGE(
         id = "found-footage",
@@ -327,7 +373,7 @@ enum class PackTier(
         guaranteeText = "Pool bias",
         poolFocus = "Original & modern horror",
         currency = PackCurrency.COINS,
-        oddsDisclosure = "Higher appearance weight for original category cards.",
+        oddsDisclosure = "Base rarity weights; 3.5× appearance weight for original category cards.",
         accentColor = Color(0xFF10B981),
         artResId = R.drawable.pack_found_footage
     ),
@@ -341,9 +387,24 @@ enum class PackTier(
         guaranteeText = "Pool bias",
         poolFocus = "Public domain & folklore",
         currency = PackCurrency.COINS,
-        oddsDisclosure = "Higher appearance weight for public_domain and folklore cards.",
+        oddsDisclosure = "Base rarity weights; 3.5× appearance weight for public domain & folklore cards.",
         accentColor = Color(0xFFF59E0B),
         artResId = R.drawable.pack_old_world_folio
+    ),
+    BLOOD_MOON(
+        id = "blood-moon",
+        title = "Blood Moon Pack",
+        tagline = "Crimson skies, sharper teeth, and a guaranteed hit.",
+        description = "A higher-stakes pack tuned toward mid- and upper-tier nightmares, guaranteeing at least one Rare or better in every rip.",
+        cost = AppConfig.BLOOD_MOON_PACK_COST,
+        cardCount = AppConfig.BLOOD_MOON_PACK_SIZE,
+        guaranteeText = "1+ Rare or higher",
+        poolFocus = "Full catalog (weighted up)",
+        currency = PackCurrency.COINS,
+        oddsDisclosure = "Slots 1–4 use base odds. Final slot rolls Rare+, normalized from Rare/Ultra Rare/Legendary.",
+        accentColor = Color(0xFFDC2626),
+        guaranteedRarePlus = true,
+        artResId = R.drawable.pack_blood_moon
     ),
     BONE_BRASS_RELIQUARY(
         id = "bone-brass-reliquary",
@@ -355,40 +416,31 @@ enum class PackTier(
         guaranteeText = "Boosted high-tier odds",
         poolFocus = "High-rarity chase",
         currency = PackCurrency.SHARDS,
-        oddsDisclosure = "Reduced card count; elevated Ultra Rare and Legendary weights.",
+        oddsDisclosure = "Reduced 3-card count with elevated Ultra Rare (18%) and Legendary (6%) rates. Gem option coming soon.",
         accentColor = Color(0xFF9333EA),
+        gemCost = AppConfig.BONE_BRASS_RELIQUARY_GEM_COST,
         artResId = R.drawable.pack_bone_brass_reliquary
-    ),
-    GRAVEYARD_SHIFT(
-        id = "graveyard-shift",
-        title = "Graveyard Shift Pack",
-        tagline = "Built for 1v1 clashes, not just shelf display.",
-        description = "Tuned around Top Trumps matchups, raising your odds of pulling cards with spiked Power, Health, or Speed profiles.",
-        cost = AppConfig.GRAVEYARD_SHIFT_PACK_COST,
-        cardCount = AppConfig.GRAVEYARD_SHIFT_PACK_SIZE,
-        guaranteeText = "Stat-tuned pool",
-        poolFocus = "Duelist archetypes",
-        currency = PackCurrency.COINS,
-        oddsDisclosure = "Weighted toward cards with high combat/speed ratings.",
-        accentColor = Color(0xFF38BDF8),
-        artResId = R.drawable.pack_graveyard_shift
     ),
     CURSED_FOIL_BUNDLE(
         id = "cursed-foil-bundle",
         title = "Cursed Foil Bundle",
         tagline = "Same nightmares, dressed for the trade showcase.",
-        description = "A compact collector's drop focused on foil/border finishes, elevated rarity chances, and a duplicate Shard cushion.",
-        cost = AppConfig.CURSED_FOIL_BUNDLE_COST,
+        description = "A compact collector's drop focused on foil/border finishes, elevated rarity chances, and a +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} duplicate Shard cushion.",
+        cost = AppConfig.CURSED_FOIL_BUNDLE_GEM_COST,
         cardCount = AppConfig.CURSED_FOIL_BUNDLE_SIZE,
         guaranteeText = "Foil/variant focus",
         poolFocus = "Collector & trade",
-        currency = PackCurrency.BUNDLE,
-        oddsDisclosure = "Includes finish variants; exact drop rates shown in Pack Info.",
+        currency = PackCurrency.GEMS,
+        oddsDisclosure = "3-card bundle with elevated odds & +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} Shards per duplicate. Gems & pricing TBD (coming soon).",
         accentColor = Color(0xFFFBBF24),
+        gemCost = AppConfig.CURSED_FOIL_BUNDLE_GEM_COST,
         artResId = R.drawable.pack_cursed_foil_bundle
     );
 
     val usesShards: Boolean get() = currency == PackCurrency.SHARDS
+    val isGemsOnly: Boolean get() = currency == PackCurrency.GEMS
+    val acceptsGems: Boolean get() = gemCost != null
+    val dropRates: Map<Rarity, Double> get() = AppConfig.dropRatesForPack(id)
 
     fun shortTitle(): String = title.removeSuffix(" Pack")
 }
@@ -407,6 +459,7 @@ data class PlayerProfile(
     val friendCode: String = "",
     val coins: Int = AppConfig.STARTING_COINS,
     val shards: Int = AppConfig.STARTING_SHARDS,
+    val gems: Int = AppConfig.STARTING_GEMS,
     val wins: Int = 0,
     val losses: Int = 0,
     val packsOpened: Int = 0,
@@ -422,6 +475,9 @@ data class PlayerProfile(
         return (nextAt - nowMs).coerceAtLeast(0L)
     }
 }
+
+fun formatCount(value: Int): String =
+    String.format(java.util.Locale.US, "%,d", value)
 
 fun formatPackCountdown(remainingMs: Long): String {
     val totalSeconds = (remainingMs / 1000L).coerceAtLeast(0L)
@@ -442,6 +498,38 @@ data class TradeListing(
     val wantedCoins: Int?,
     val targetFriendCode: String?,
     val status: String,
+    val createdAt: Long,
+    val expiresAt: Long = 0L
+)
+
+data class FriendRequest(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val senderCode: String,
+    val recipientId: String,
+    val recipientName: String,
+    val recipientCode: String,
+    val status: String,
+    val createdAt: Long
+)
+
+data class FriendProfile(
+    val id: String,
+    val name: String,
+    val friendCode: String,
+    val status: String,
+    val blockedBy: String? = null
+)
+
+data class TradeHistoryEntry(
+    val id: String,
+    val sellerId: String,
+    val buyerId: String?,
+    val offeredCardId: String,
+    val wantedCardId: String?,
+    val wantedCoins: Int?,
+    val outcome: String,
     val createdAt: Long
 )
 
@@ -476,7 +564,8 @@ enum class BottomTab(val label: String) {
     MARKET("Market"),
     BINDER("Binder"),
     BATTLE("Battle"),
-    TRADE("Trade")
+    TRADE("Trade"),
+    FRIENDS("Friends")
 }
 
 enum class BinderOwnershipFilter(val label: String) {

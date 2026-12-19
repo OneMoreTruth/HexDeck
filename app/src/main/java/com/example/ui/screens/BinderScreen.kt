@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -91,7 +92,6 @@ fun BinderScreen(
     onSetOwnershipFilter: (BinderOwnershipFilter) -> Unit,
     onSetRarityFilter: (Rarity?) -> Unit,
     onSacrificeDuplicate: (String) -> Unit,
-    onCraftCard: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var inspectedCard by remember { mutableStateOf<HorrorCard?>(null) }
@@ -271,7 +271,6 @@ fun BinderScreen(
             shards = player.shards,
             onDismiss = { inspectedCard = null },
             onSacrifice = { onSacrificeDuplicate(currentInspected.id) },
-            onCraft = { onCraftCard(currentInspected.id) }
         )
     }
 }
@@ -283,13 +282,12 @@ private fun CardInspectModal(
     shards: Int,
     onDismiss: () -> Unit,
     onSacrifice: () -> Unit,
-    onCraft: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val isOwned = ownedQty > 0
     val canSacrifice = ownedQty > 1
-    val canCraft = shards >= card.rarity.craftCost
+    var pendingAction by remember { mutableStateOf<String?>(null) }
 
     var tiltX by remember { mutableFloatStateOf(0f) }
     var tiltY by remember { mutableFloatStateOf(0f) }
@@ -374,7 +372,7 @@ private fun CardInspectModal(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         if (isOwned) "\"${card.lore.ifBlank { "No lore added yet." }}\""
-                        else "Pull from packs or craft with Soul Shards.",
+                        else "Pull from packs to add this card to your Binder.",
                         style = MaterialTheme.typography.bodyMedium.copy(color = BoneWhite.copy(alpha = 0.9f), fontStyle = FontStyle.Italic)
                     )
                     if (isOwned) {
@@ -408,7 +406,7 @@ private fun CardInspectModal(
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSacrifice() },
+                        onClick = { pendingAction = "burn" },
                         enabled = canSacrifice,
                         modifier = Modifier.weight(1f).height(52.dp).testTag("sacrifice_button"),
                         shape = RoundedCornerShape(14.dp)
@@ -416,34 +414,40 @@ private fun CardInspectModal(
                         Icon(Icons.Default.Whatshot, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (canSacrifice) CrimsonPrimary else Color(0xFF52525B))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            if (canSacrifice) "BURN +${card.rarity.burnValue}" else "KEEP LAST",
+                            if (canSacrifice) "BURN DUPLICATE" else "KEEP LAST",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = if (canSacrifice) BoneWhite else Color(0xFF52525B))
-                        )
-                    }
-                    Button(
-                        onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCraft() },
-                        enabled = canCraft,
-                        modifier = Modifier.weight(1f).height(52.dp).testTag("craft_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ShardViolet,
-                            contentColor = Obsidian,
-                            disabledContainerColor = Color(0xFF27272A),
-                            disabledContentColor = AshGray
-                        )
-                    ) {
-                        Icon(Icons.Default.Diamond, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            if (isOwned) "COPY (${card.rarity.craftCost})" else "CRAFT (${card.rarity.craftCost})",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = if (canCraft) Obsidian else AshGray)
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+                Text("Burn 1 duplicate → +${card.rarity.burnValue} Soul Shards", style = MaterialTheme.typography.bodySmall.copy(color = CrimsonPrimary))
                 Text("Soul Shards available: $shards", style = MaterialTheme.typography.bodySmall.copy(color = ShardViolet))
             }
         }
+    }
+
+    pendingAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = { pendingAction = null },
+            containerColor = CryptSurface,
+            title = { Text("Burn one duplicate?") },
+            text = {
+                Text(
+                    "This permanently removes 1 copy of ${card.name} and gives you ${card.rarity.burnValue} Soul Shards. Your last copy is protected."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSacrifice()
+                    pendingAction = null
+                    onDismiss()
+                }, colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)) {
+                    Text("BURN", color = BoneWhite)
+                }
+            },
+            dismissButton = { OutlinedButton(onClick = { pendingAction = null }) { Text("CANCEL") } }
+        )
     }
 }
 

@@ -12,6 +12,9 @@ import com.example.model.BinderOwnershipFilter
 import com.example.model.BotDifficulty
 import com.example.model.BottomTab
 import com.example.model.HorrorCard
+import com.example.model.FriendProfile
+import com.example.model.FriendRequest
+import com.example.model.TradeHistoryEntry
 import com.example.model.PackTier
 import com.example.model.PlayerProfile
 import com.example.model.PulledCard
@@ -104,6 +107,24 @@ class CryptDeckViewModel(
             initialValue = emptyList()
         )
 
+    val friends: StateFlow<List<FriendProfile>> = gameService.observeFriends()
+        .unwrapFirestoreErrors("friends")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val friendRequests: StateFlow<List<FriendRequest>> = gameService.observeFriendRequests()
+        .unwrapFirestoreErrors("friend requests")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val tradeHistory: StateFlow<List<TradeHistoryEntry>> = gameService.observeTradeHistory()
+        .unwrapFirestoreErrors("trade history")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    // Session-scoped pull history. It starts empty for every signed-in UID and is only
+    // populated when this account actually opens a pack; the UI must never use the
+    // global catalog as a fake recent-pulls source.
+    private val _recentPullCardIds = MutableStateFlow<List<String>>(emptyList())
+    val recentPullCardIds: StateFlow<List<String>> = _recentPullCardIds.asStateFlow()
+
     val waitingMatches: StateFlow<List<BattleMatch>> = gameService.observeWaitingMatches()
         .unwrapFirestoreErrors("arena lobby")
         .stateIn(
@@ -174,6 +195,9 @@ class CryptDeckViewModel(
                 useTimedFreePack = useTimedFreePack
             )
                 .onSuccess { pulls ->
+                    _recentPullCardIds.value = (pulls.map { it.card.id } + _recentPullCardIds.value)
+                        .distinct()
+                        .take(3)
                     _selectedPackTier.value = if (useFreePack || useTimedFreePack) PackTier.STANDARD else tier
                     _packStage.value = PackStage.SealedReady(
                         tier = tier,
@@ -248,15 +272,15 @@ class CryptDeckViewModel(
         }
     }
 
-    fun craftCard(cardId: String) {
+    fun claimDailyLoginBonus(onClaimed: () -> Unit) {
         viewModelScope.launch {
-            gameService.craftCard(cardId, catalog.value)
-                .onSuccess { cost ->
-                    val name = catalog.value.firstOrNull { it.id == cardId }?.name ?: "Card"
-                    _messages.tryEmit("Forged $name for $cost Soul Shards")
+            gameService.claimDailyLoginBonus()
+                .onSuccess { gained ->
+                    _messages.tryEmit("Daily Crypt Tribute claimed! +$gained Coins")
+                    onClaimed()
                 }
                 .onFailure { err ->
-                    _messages.tryEmit(err.message ?: "Unable to craft card.")
+                    _messages.tryEmit(err.message ?: "Could not claim daily tribute.")
                 }
         }
     }
@@ -507,6 +531,30 @@ class CryptDeckViewModel(
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Trade failed.")
                 }
+        }
+    }
+
+    fun sendFriendRequest(friendCode: String) {
+        viewModelScope.launch {
+            gameService.sendFriendRequest(friendCode)
+                .onSuccess { _messages.tryEmit("Friend request sent.") }
+                .onFailure { _messages.tryEmit(it.message ?: "Could not send friend request.") }
+        }
+    }
+
+    fun respondToFriendRequest(requestId: String, accept: Boolean) {
+        viewModelScope.launch {
+            gameService.respondToFriendRequest(requestId, accept)
+                .onSuccess { _messages.tryEmit(if (accept) "Friend request accepted." else "Friend request declined.") }
+                .onFailure { _messages.tryEmit(it.message ?: "Could not update friend request.") }
+        }
+    }
+
+    fun blockFriend(friendId: String) {
+        viewModelScope.launch {
+            gameService.blockFriend(friendId)
+                .onSuccess { _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.") }
+                .onFailure { _messages.tryEmit(it.message ?: "Could not block friend.") }
         }
     }
 }

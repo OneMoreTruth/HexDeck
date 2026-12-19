@@ -82,11 +82,14 @@ import com.example.model.PackTier
 import com.example.model.PlayerProfile
 import com.example.model.PulledCard
 import com.example.model.Rarity
+import com.example.model.formatCount
 import com.example.model.formatPackCountdown
 import com.example.ui.PackStage
 import kotlinx.coroutines.delay
 import com.example.ui.components.FlippableCard
+import com.example.ui.components.GemsComingSoonDialog
 import com.example.ui.components.InteractivePackRipView
+import com.example.ui.components.PackDropRatesDialog
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CinzelFontFamily
@@ -103,6 +106,7 @@ import com.example.ui.theme.ZincBorder
 fun PackScreen(
     player: PlayerProfile,
     catalog: List<HorrorCard>,
+    recentPulls: List<HorrorCard> = emptyList(),
     stage: PackStage,
     selectedTier: PackTier,
     notificationsEnabled: Boolean,
@@ -114,9 +118,13 @@ fun PackScreen(
     onFlipAll: () -> Unit,
     onCloseReveal: () -> Unit,
     onOpenMarketplace: () -> Unit = {},
+    dailyBonusAvailable: Boolean = false,
+    onClaimDailyBonus: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showOddsDialog by remember { mutableStateOf(false) }
+    var dropRatesPack by remember { mutableStateOf<PackTier?>(null) }
+    var showGemsComingSoon by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
     if (stage !is PackStage.Idle) {
@@ -139,16 +147,25 @@ fun PackScreen(
                 is PackStage.Idle -> PackVaultView(
                     player = player,
                     catalogCount = catalog.size,
+                    recentPulls = recentPulls,
                     selectedTier = selectedTier,
                     notificationsEnabled = notificationsEnabled,
                     onToggleNotifications = onToggleNotifications,
                     onSelectTier = onSelectTier,
                     onBuyPack = { tier, useFree, useTimedFree ->
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onBuyPack(tier, useFree, useTimedFree)
+                        if (tier.isGemsOnly && !useFree && !useTimedFree) {
+                            showGemsComingSoon = true
+                        } else {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onBuyPack(tier, useFree, useTimedFree)
+                        }
                     },
                     onShowOdds = { showOddsDialog = true },
-                    onOpenMarketplace = onOpenMarketplace
+                    onShowPackRates = { dropRatesPack = it },
+                    onShowGemsComingSoon = { showGemsComingSoon = true },
+                    onOpenMarketplace = onOpenMarketplace,
+                    dailyBonusAvailable = dailyBonusAvailable,
+                    onClaimDailyBonus = onClaimDailyBonus
                 )
                 is PackStage.SealedReady -> {
                     val highestRarity = currentStage.pulls.maxByOrNull { it.card.rarity.rank }?.card?.rarity ?: Rarity.COMMON
@@ -210,6 +227,179 @@ fun PackScreen(
 
     if (showOddsDialog) {
         DropOddsDialog(onDismiss = { showOddsDialog = false })
+    }
+    dropRatesPack?.let { tier ->
+        PackDropRatesDialog(tier = tier, onDismiss = { dropRatesPack = null })
+    }
+    if (showGemsComingSoon) {
+        GemsComingSoonDialog(onDismiss = { showGemsComingSoon = false })
+    }
+}
+
+@Composable
+private fun FeaturedCryptHero(
+    tier: PackTier,
+    player: PlayerProfile,
+    catalogCount: Int,
+    onOpenPack: () -> Unit
+) {
+    val balance = when {
+        tier.isGemsOnly -> player.gems
+        tier.usesShards -> player.shards
+        else -> player.coins
+    }
+    val canOpen = catalogCount > 0 && (tier.isGemsOnly || balance >= tier.cost)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF261014), Color(0xFF15151B), Color(0xFF20170D))
+                )
+            )
+            .border(1.dp, tier.accentColor.copy(alpha = 0.72f), RoundedCornerShape(22.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Image(
+            painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
+            contentDescription = tier.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(128.dp)
+                .aspectRatio(0.67f)
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.dp, tier.accentColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                "FEATURED PACK",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = tier.accentColor,
+                    letterSpacing = 1.4.sp
+                )
+            )
+            Text(
+                tier.title.uppercase(),
+                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.8.sp)
+            )
+            Text(
+                tier.tagline,
+                style = MaterialTheme.typography.bodySmall.copy(color = AshGray),
+                maxLines = 2
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PackMetaBadge("CARDS", tier.cardCount.toString(), BoneWhite, Modifier.weight(1f))
+                PackMetaBadge("ODDS", tier.guaranteeText, tier.accentColor, Modifier.weight(1.35f))
+            }
+            Button(
+                onClick = onOpenPack,
+                enabled = canOpen,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CoinGold,
+                    contentColor = Obsidian,
+                    disabledContainerColor = ZincBorder,
+                    disabledContentColor = AshGray
+                )
+            ) {
+                Text(
+                    if (canOpen) "OPEN PACK" else "NEED ${tier.cost} ${tier.currency.label.uppercase()}",
+                    style = MaterialTheme.typography.labelLarge.copy(color = if (canOpen) Obsidian else AshGray)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentPullsStrip(cards: List<HorrorCard>) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "RECENT PULLS",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = BoneWhite,
+                    letterSpacing = 1.5.sp,
+                    fontSize = 12.sp
+                )
+            )
+            Text(
+                "CATALOG",
+                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        if (cards.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CryptSurface)
+                    .border(1.dp, ZincBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Style, contentDescription = null, tint = AshGray, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    "No pulls yet. Open your first pack to start your collection.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                )
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(cards, key = { it.id }) { card ->
+                    Column(
+                        modifier = Modifier
+                            .width(112.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CryptSurface)
+                            .border(1.dp, card.rarity.color.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                            .padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        card.artResId?.let { artId ->
+                            Image(
+                                painter = painterResource(id = artId),
+                                contentDescription = card.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.67f)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            card.name,
+                            style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, fontSize = 9.sp),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            card.rarity.displayName.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(color = card.rarity.color, fontSize = 8.sp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -328,13 +518,18 @@ private fun PackArtPlaceholder(
 private fun PackVaultView(
     player: PlayerProfile,
     catalogCount: Int,
+    recentPulls: List<HorrorCard>,
     selectedTier: PackTier,
     notificationsEnabled: Boolean,
     onToggleNotifications: () -> Unit,
     onSelectTier: (PackTier) -> Unit,
     onBuyPack: (PackTier, Boolean, Boolean) -> Unit,
     onShowOdds: () -> Unit,
-    onOpenMarketplace: () -> Unit
+    onShowPackRates: (PackTier) -> Unit,
+    onShowGemsComingSoon: () -> Unit,
+    onOpenMarketplace: () -> Unit,
+    dailyBonusAvailable: Boolean,
+    onClaimDailyBonus: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -349,9 +544,9 @@ private fun PackVaultView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("Pack Vault", style = MaterialTheme.typography.displayMedium)
+                Text("The Crypt", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    "Packs Opened: ${player.packsOpened}",
+                    "${player.packsOpened} packs opened · build your binder",
                     style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
                 )
             }
@@ -373,6 +568,87 @@ private fun PackVaultView(
                 ) {
                     Icon(Icons.Default.Info, contentDescription = "View pack drop rates", tint = AshGray)
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        FeaturedCryptHero(
+            tier = selectedTier,
+            player = player,
+            catalogCount = catalogCount,
+            onOpenPack = { onBuyPack(selectedTier, false, false) }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        RecentPullsStrip(cards = recentPulls)
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Daily Login Tribute (+300 Coins, supports 1-2 Standard Crypt Packs/day with active play)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        if (dailyBonusAvailable) {
+                            listOf(Color(0xFF281E07), CryptSurface)
+                        } else {
+                            listOf(CryptSurface, CryptSurface)
+                        }
+                    )
+                )
+                .border(
+                    1.dp,
+                    if (dailyBonusAvailable) CoinGold.copy(alpha = 0.72f) else ZincBorder,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("daily_bonus_card"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.MonetizationOn,
+                contentDescription = null,
+                tint = if (dailyBonusAvailable) CoinGold else AshGray,
+                modifier = Modifier.size(28.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Daily Crypt Tribute",
+                    style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
+                )
+                Text(
+                    text = if (dailyBonusAvailable) "+${AppConfig.DAILY_LOGIN_REWARD_COINS} Coins ready to claim today"
+                    else "Claimed today · Returns tomorrow",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = if (dailyBonusAvailable) CoinGold else AshGray,
+                        fontSize = 11.sp
+                    )
+                )
+            }
+            Button(
+                onClick = onClaimDailyBonus,
+                enabled = dailyBonusAvailable,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CoinGold,
+                    contentColor = Obsidian,
+                    disabledContainerColor = Color(0xFF27272A),
+                    disabledContentColor = AshGray
+                ),
+                modifier = Modifier.height(48.dp).testTag("claim_daily_bonus_button")
+            ) {
+                Text(
+                    text = if (dailyBonusAvailable) "CLAIM" else "DONE",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = if (dailyBonusAvailable) Obsidian else AshGray,
+                        fontSize = 11.sp
+                    )
+                )
             }
         }
 
@@ -521,9 +797,17 @@ private fun PackVaultView(
         ) {
             items(PackTier.entries, key = { it.id }) { tier ->
                 val isSelected = selectedTier == tier
-                val balance = if (tier.usesShards) player.shards else player.coins
-                val tierUnlocked = balance >= tier.cost
-                val currencyTint = if (tier.usesShards) Color(0xFFA855F7) else CoinGold
+                val balance = when {
+                    tier.isGemsOnly -> player.gems
+                    tier.usesShards -> player.shards
+                    else -> player.coins
+                }
+                val tierUnlocked = !tier.isGemsOnly && balance >= tier.cost
+                val currencyTint = when {
+                    tier.isGemsOnly -> CoinGold
+                    tier.usesShards -> Color(0xFFA855F7)
+                    else -> CoinGold
+                }
                 Column(
                     modifier = Modifier
                         .width(126.dp)
@@ -541,7 +825,7 @@ private fun PackVaultView(
                 ) {
                     PackArtPlaceholder(
                         tier = tier,
-                        isLockedByCoins = !tierUnlocked,
+                        isLockedByCoins = !tierUnlocked && !tier.isGemsOnly,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(0.67f)
@@ -561,19 +845,24 @@ private fun PackVaultView(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = when {
+                                tier.isGemsOnly -> Icons.Default.AutoAwesome
                                 !tierUnlocked -> Icons.Default.Lock
                                 tier.usesShards -> Icons.Default.Diamond
                                 else -> Icons.Default.MonetizationOn
                             },
                             contentDescription = null,
-                            tint = if (tierUnlocked) currencyTint else AshGray,
+                            tint = if (tierUnlocked || tier.isGemsOnly) currencyTint else AshGray,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = if (tier.usesShards) "${tier.cost} SH" else "${tier.cost}",
+                            text = when {
+                                tier.isGemsOnly -> "${formatCount(tier.cost)} G"
+                                tier.usesShards -> "${formatCount(tier.cost)} SH"
+                                else -> formatCount(tier.cost)
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(
-                                color = if (tierUnlocked) currencyTint else AshGray,
+                                color = if (tierUnlocked || tier.isGemsOnly) currencyTint else AshGray,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp
                             )
@@ -585,10 +874,19 @@ private fun PackVaultView(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        val playerBalance = if (selectedTier.usesShards) player.shards else player.coins
-        val canAfford = playerBalance >= selectedTier.cost
+        val playerBalance = when {
+            selectedTier.isGemsOnly -> player.gems
+            selectedTier.usesShards -> player.shards
+            else -> player.coins
+        }
+        val canAfford = !selectedTier.isGemsOnly && playerBalance >= selectedTier.cost
+        val missingCount = (selectedTier.cost - playerBalance).coerceAtLeast(0)
         val canOpen = canAfford && catalogCount > 0
-        val currencyLabel = if (selectedTier.usesShards) "SHARDS" else "COINS"
+        val currencyLabel = when {
+            selectedTier.isGemsOnly -> "GEMS"
+            selectedTier.usesShards -> "SHARDS"
+            else -> "COINS"
+        }
 
         Column(
             modifier = Modifier
@@ -630,45 +928,55 @@ private fun PackVaultView(
                 PackMetaBadge("POOL", selectedTier.poolFocus, BoneWhite, Modifier.weight(1.2f))
             }
             Spacer(modifier = Modifier.height(12.dp))
-            val oddsLabels = when (selectedTier) {
-                PackTier.BONE_BRASS_RELIQUARY -> listOf("20%", "30%", "26%", "18%", "6%")
-                PackTier.CURSED_FOIL_BUNDLE -> listOf("30%", "31%", "24%", "12%", "3%")
-                else -> listOf("65%", "22%", "9%", "3.2%", "0.8%")
-            }
+            val tierRates = selectedTier.dropRates
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OddsChip("Com", oddsLabels[0], Rarity.COMMON.color, Modifier.weight(1f))
-                OddsChip("Unc", oddsLabels[1], Rarity.UNCOMMON.color, Modifier.weight(1f))
-                OddsChip("Rare", oddsLabels[2], Rarity.RARE.color, Modifier.weight(1f))
-                OddsChip("Ultra", oddsLabels[3], Rarity.ULTRA_RARE.color, Modifier.weight(1f))
-                OddsChip("Leg", oddsLabels[4], Rarity.LEGENDARY.color, Modifier.weight(1f))
+                Rarity.entries.forEach { rarity ->
+                    val pct = tierRates[rarity] ?: 0.0
+                    val label = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%"
+                    OddsChip(rarity.shortCode, label, rarity.color, Modifier.weight(1f))
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                selectedTier.oddsDisclosure,
-                style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp),
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(14.dp))
+            TextButton(onClick = { onShowPackRates(selectedTier) }) {
+                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(14.dp), tint = BoneWhite)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "VIEW FULL DROP RATES & SHARD RULES",
+                    style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, letterSpacing = 0.8.sp)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             Button(
-                onClick = { onBuyPack(selectedTier, false, false) },
-                enabled = canOpen,
+                onClick = {
+                    if (selectedTier.isGemsOnly) {
+                        onShowGemsComingSoon()
+                    } else {
+                        onBuyPack(selectedTier, false, false)
+                    }
+                },
+                enabled = selectedTier.isGemsOnly || canOpen,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("open_pack_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selectedTier.usesShards) Color(0xFF9333EA) else CrimsonPrimary,
-                    contentColor = BoneWhite,
+                    containerColor = when {
+                        selectedTier.isGemsOnly -> Color(0xFF27272A)
+                        selectedTier.usesShards -> Color(0xFF9333EA)
+                        else -> CrimsonPrimary
+                    },
+                    contentColor = if (selectedTier.isGemsOnly) CoinGold else BoneWhite,
                     disabledContainerColor = Color(0xFF27272A),
                     disabledContentColor = AshGray
                 )
             ) {
                 Icon(
                     imageVector = when {
+                        selectedTier.isGemsOnly -> Icons.Default.AutoAwesome
                         !canAfford -> Icons.Default.Lock
                         selectedTier.usesShards -> Icons.Default.Diamond
                         else -> Icons.Default.Style
@@ -679,14 +987,32 @@ private fun PackVaultView(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
+                        selectedTier.isGemsOnly -> "${formatCount(selectedTier.cost)} GEMS · COMING SOON"
                         catalogCount == 0 -> "AWAITING CARD CATALOG"
-                        canAfford -> "UNLOCK FOR ${selectedTier.cost} $currencyLabel"
-                        else -> "LOCKED · NEED ${selectedTier.cost} $currencyLabel"
+                        canAfford -> "UNLOCK FOR ${formatCount(selectedTier.cost)} $currencyLabel"
+                        else -> "MISSING ${formatCount(missingCount)} $currencyLabel"
                     },
                     style = MaterialTheme.typography.labelLarge.copy(
-                        color = if (!canOpen) AshGray else BoneWhite
+                        color = when {
+                            selectedTier.isGemsOnly -> CoinGold
+                            !canOpen -> AshGray
+                            else -> BoneWhite
+                        }
                     )
                 )
+            }
+            if (!selectedTier.isGemsOnly && selectedTier.gemCost != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onShowGemsComingSoon,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(
+                        text = "OR ${selectedTier.gemCost} GEMS · COMING SOON",
+                        style = MaterialTheme.typography.labelLarge.copy(color = CoinGold, fontSize = 11.sp)
+                    )
+                }
             }
             if (catalogCount == 0) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -695,13 +1021,13 @@ private fun PackVaultView(
                     style = MaterialTheme.typography.bodySmall.copy(color = AshGray),
                     textAlign = TextAlign.Center
                 )
-            } else if (!canAfford) {
+            } else if (!selectedTier.isGemsOnly && !canAfford) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = if (selectedTier.usesShards) {
                         "Sacrifice duplicate cards in your Binder to earn Soul Shards."
                     } else {
-                        "Clash in the Battle Arena to earn more Coins."
+                        "Claim your Daily Tribute or win Battle Arena clashes to earn Coins."
                     },
                     style = MaterialTheme.typography.bodySmall.copy(color = selectedTier.accentColor),
                     textAlign = TextAlign.Center
@@ -1043,10 +1369,15 @@ private fun PackRevealGridView(
                 ) {
                     Text("VAULT", style = MaterialTheme.typography.labelLarge)
                 }
-                val unitSuffix = if (tier.usesShards) " SH" else ""
+                val unitSuffix = when {
+                    tier.isGemsOnly -> " G"
+                    tier.usesShards -> " SH"
+                    else -> ""
+                }
+                val formattedCost = formatCount(tier.cost)
                 Button(
                     onClick = onOpenAnother,
-                    enabled = canBuyAgain,
+                    enabled = canBuyAgain && !tier.isGemsOnly,
                     modifier = Modifier.weight(1.3f).height(50.dp).testTag("open_another_button"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -1059,8 +1390,9 @@ private fun PackRevealGridView(
                             isTimedFreePack -> "NEXT IN ${AppConfig.FREE_PACK_COOLDOWN_HOURS}H"
                             isFreePack && freePacksRemaining > 0 -> "OPEN FREE ($freePacksRemaining)"
                             isFreePack -> "NO FREE LEFT"
-                            canBuyAgain -> "UNLOCK (${tier.cost}$unitSuffix)"
-                            else -> "NEED ${tier.cost}$unitSuffix"
+                            tier.isGemsOnly -> "GEMS COMING SOON"
+                            canBuyAgain -> "UNLOCK ($formattedCost$unitSuffix)"
+                            else -> "NEED $formattedCost$unitSuffix"
                         },
                         style = MaterialTheme.typography.labelLarge
                     )
