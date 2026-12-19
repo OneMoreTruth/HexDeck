@@ -65,6 +65,8 @@ class CryptDeckViewModel(
     private val currentUserId: String
 ) : ViewModel() {
 
+    private var permissionWarningShown = false
+
     private fun <T> Flow<T>.unwrapFirestoreErrors(label: String): Flow<T> = catch { error ->
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
@@ -72,7 +74,14 @@ class CryptDeckViewModel(
         if (firestoreError == null && error is CancellationException) throw error
         val rootError = firestoreError ?: error
         Log.w("CryptDeckVM", "Stream error in $label", rootError)
-        _messages.tryEmit(rootError.localizedMessage ?: "Failed to sync $label.")
+        if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            if (!permissionWarningShown) {
+                permissionWarningShown = true
+                _messages.tryEmit("Cloud access is unavailable. Please publish the latest Firestore rules.")
+            }
+        } else {
+            _messages.tryEmit(rootError.localizedMessage ?: "Failed to sync $label.")
+        }
     }
 
     val player: StateFlow<PlayerProfile> = gameService.observePlayer()

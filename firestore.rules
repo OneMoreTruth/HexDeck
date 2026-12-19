@@ -108,7 +108,8 @@ service cloud.firestore {
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'lastTimedPackClaimAt', 'updatedAt']) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'lastTimedPackClaimAt', 'updatedAt']) &&
+                       (!('friendCode' in incoming().diff(existing()).affectedKeys()) || incoming().friendCode != existing().friendCode) &&
                        (!('freePacks' in incoming()) || ('freePacks' in existing() ? incoming().freePacks <= existing().freePacks : incoming().freePacks <= 5)) &&
                        (!('lastTimedPackClaimAt' in incoming().diff(existing()).affectedKeys()) ||
                         !('lastTimedPackClaimAt' in existing()) ||

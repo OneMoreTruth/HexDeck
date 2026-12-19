@@ -12,7 +12,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
@@ -34,7 +33,8 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
 }
 
 /**
- * Silent auto sign-in on startup (uses GetGoogleIdOption exclusively, one option per request).
+ * Startup auth check. Firebase restores an existing session automatically; do not launch a
+ * Credential Manager UI here because a silent credential request can leave launch waiting.
  */
 fun attemptAutoSignIn(
     context: Context,
@@ -47,44 +47,12 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val activity = context.findActivity() ?: run {
-        onUnauthenticated()
-        return
-    }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onUnauthenticated()
-        return
-    }
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
-        .build()
-    scope.launch {
-        try {
-            val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onUnauthenticated()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            onUnauthenticated()
-        }
-    }
+    if (Firebase.auth.currentUser != null) onAuthSuccess() else onUnauthenticated()
 }
 
 /**
- * Interactive Google Sign-In flow (uses GetSignInWithGoogleOption exclusively, one option per request).
+ * Interactive Google Sign-In flow. An unrestricted Google ID option ensures the account chooser
+ * opens for new users instead of requiring an already-authorized account.
  */
 fun onGoogleSignInClicked(
     context: Context,
@@ -104,7 +72,11 @@ fun onGoogleSignInClicked(
         onAuthError("Google Sign-In configuration missing.")
         return
     }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val signInOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setAutoSelectEnabled(false)
+        .setServerClientId(clientId)
+        .build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()

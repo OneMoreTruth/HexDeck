@@ -120,10 +120,15 @@ class FirestoreGameService(
         return uid
     }
 
-    private fun deriveFriendCode(uid: String): String {
-        val suffix = uid.replace(Regex("[^A-Za-z0-9]"), "").uppercase().take(4).padEnd(4, '0')
-        return "CRYPT-$suffix"
+    private val friendCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    private fun deriveFriendCode(): String = buildString {
+        append("CRYPT-")
+        repeat(8) { append(friendCodeAlphabet[random.nextInt(friendCodeAlphabet.length)]) }
     }
+
+    private fun isLegacyFriendCode(code: String?): Boolean =
+        code.isNullOrBlank() || code.matches(Regex("CRYPT-[A-Z0-9]{4}"))
 
     private fun deriveDisplayName(): String {
         val user = auth.currentUser
@@ -144,37 +149,51 @@ class FirestoreGameService(
         }
         val docRef = db.collection("users").document(uid)
         return try {
-            val snap = docRef.get().await()
-            if (!snap.exists()) {
-                val payload = mapOf(
-                    "userId" to uid,
-                    "displayName" to deriveDisplayName(),
-                    "friendCode" to deriveFriendCode(uid),
-                    "coins" to AppConfig.STARTING_COINS.toLong(),
-                    "shards" to AppConfig.STARTING_SHARDS.toLong(),
-                    "wins" to 0L,
-                    "losses" to 0L,
-                    "packsOpened" to 0L,
-                    "freePacks" to AppConfig.STARTING_FREE_PACKS.toLong(),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(payload).await()
-            } else if (!snap.contains("freePacks")) {
-                // One-time backfill so existing accounts also receive the 5 starter free packs
-                docRef.update(
-                    mapOf(
+            val index = db.collection("friend_code_index")
+            db.runTransaction { transaction ->
+                val profile = transaction.get(docRef)
+                val oldCode = profile.getString("friendCode")
+                var friendCode = if (isLegacyFriendCode(oldCode)) deriveFriendCode() else oldCode!!
+                if (isLegacyFriendCode(oldCode)) {
+                    repeat(12) {
+                        val candidate = transaction.get(index.document(friendCode))
+                        if (!candidate.exists() || candidate.getString("userId") == uid) return@repeat
+                        friendCode = deriveFriendCode()
+                    }
+                }
+                val displayName = profile.getString("displayName") ?: deriveDisplayName()
+                val indexRef = index.document(friendCode)
+                val indexed = transaction.get(indexRef)
+                check(!indexed.exists() || indexed.getString("userId") == uid) {
+                    "Friend code collision. Please retry."
+                }
+                if (!profile.exists()) {
+                    transaction.set(docRef, mapOf(
+                        "userId" to uid,
+                        "displayName" to displayName,
+                        "friendCode" to friendCode,
+                        "coins" to AppConfig.STARTING_COINS.toLong(),
+                        "shards" to AppConfig.STARTING_SHARDS.toLong(),
+                        "wins" to 0L,
+                        "losses" to 0L,
+                        "packsOpened" to 0L,
                         "freePacks" to AppConfig.STARTING_FREE_PACKS.toLong(),
+                        "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            val profile = docRef.get().await()
-            val friendCode = profile.getString("friendCode") ?: deriveFriendCode(uid)
-            val displayName = profile.getString("displayName") ?: deriveDisplayName()
-            db.collection("friend_code_index").document(friendCode).set(
-                mapOf("userId" to uid, "displayName" to displayName, "friendCode" to friendCode)
-            ).await()
+                    ))
+                } else {
+                    val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+                    if (oldCode != friendCode) updates["friendCode"] = friendCode
+                    if (!profile.contains("freePacks")) updates["freePacks"] = AppConfig.STARTING_FREE_PACKS.toLong()
+                    transaction.update(docRef, updates)
+                    if (!oldCode.isNullOrBlank() && oldCode != friendCode) transaction.delete(index.document(oldCode))
+                }
+                transaction.set(indexRef, mapOf(
+                    "userId" to uid,
+                    "displayName" to displayName,
+                    "friendCode" to friendCode
+                ))
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -198,7 +217,7 @@ class FirestoreGameService(
                         userId = uid,
                         username = doc?.displayName?.ifBlank { deriveDisplayName() } ?: deriveDisplayName(),
                         email = auth.currentUser?.email.orEmpty(),
-                        friendCode = doc?.friendCode?.ifBlank { deriveFriendCode(uid) } ?: deriveFriendCode(uid),
+                        friendCode = doc?.friendCode.orEmpty(),
                         coins = (doc?.coins ?: AppConfig.STARTING_COINS.toLong()).toInt(),
                         shards = (doc?.shards ?: AppConfig.STARTING_SHARDS.toLong()).toInt(),
                         wins = (doc?.wins ?: 0L).toInt(),
@@ -854,7 +873,7 @@ class FirestoreGameService(
 
             val userSnap = userRef.get().await()
             val guestName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
-            val guestCode = (userSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
+            val guestCode = userSnap.getString("friendCode").orEmpty().take(20)
 
             matchRef.update(
                 mapOf(
@@ -943,7 +962,7 @@ class FirestoreGameService(
         val userRef = db.collection("users").document(uid)
         val userSnap = userRef.get().await()
         val hostName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
-        val hostCode = (userSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
+        val hostCode = userSnap.getString("friendCode").orEmpty().take(20)
         val categories = StatCategory.entries.shuffled(random).take(AppConfig.BATTLE_DECK_SIZE).map { it.name }
 
         val matchId = "bm_${UUID.randomUUID().toString().replace("-", "").take(12)}"
@@ -1051,7 +1070,7 @@ class FirestoreGameService(
             if (targetId == uid) return Result.failure(IllegalArgumentException("You cannot add yourself as a friend."))
             val requestId = "fr_${UUID.randomUUID().toString().replace("-", "").take(12)}"
             val user = db.collection("users").document(uid).get().await()
-            val senderCode = user.getString("friendCode") ?: deriveFriendCode(uid)
+            val senderCode = user.getString("friendCode").orEmpty()
             val senderName = user.getString("displayName") ?: deriveDisplayName()
             val friendshipRef = db.collection("friendships").document(friendshipId(uid, targetId))
             val existingFriendship = friendshipRef.get().await()
@@ -1151,7 +1170,7 @@ class FirestoreGameService(
 
             val userSnap = userRef.get().await()
             val sellerName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
-            val sellerCode = (userSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
+            val sellerCode = userSnap.getString("friendCode").orEmpty().take(20)
             val cleanedTarget = targetFriendCode?.trim()?.uppercase()?.take(30)?.takeIf { it.isNotEmpty() }
                 ?: return Result.failure(IllegalArgumentException("Enter the friend code of the player you want to trade with."))
             if (cleanedTarget == sellerCode.uppercase()) {
