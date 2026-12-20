@@ -178,7 +178,17 @@ class CryptDeckViewModel(
     init {
         viewModelScope.launch {
             gameService.ensureInitialized().onFailure { err ->
-                _messages.tryEmit(err.localizedMessage ?: "Failed to initialize account.")
+                val firestoreError = generateSequence(err) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    if (!permissionWarningShown) {
+                        permissionWarningShown = true
+                        _messages.tryEmit("Cloud access is unavailable. Publish the latest Firestore rules to continue.")
+                    }
+                } else {
+                    _messages.tryEmit(err.localizedMessage ?: "Failed to initialize account.")
+                }
             }
         }
     }
