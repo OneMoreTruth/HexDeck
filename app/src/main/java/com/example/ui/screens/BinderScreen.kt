@@ -386,7 +386,7 @@ fun BinderScreen(
                     text = "BULK BURN",
                     onClick = { showBulkBurnDialog = true },
                     containerColor = DeepBurgundy,
-                    height = 40.dp,
+                    height = 48.dp,
                     modifier = Modifier.testTag("binder_bulk_burn_button")
                 )
             }
@@ -529,14 +529,14 @@ private fun BulkBurnDialog(
                         text = "SAFE (C–U)",
                         onClick = { selectedRarities = setOf(Rarity.COMMON, Rarity.UNCOMMON) },
                         borderColor = AgedBrass.copy(alpha = 0.5f),
-                        height = 40.dp,
+                        height = 48.dp,
                         modifier = Modifier.weight(1f)
                     )
                     SecondaryActionButton(
                         text = "ALL RARITIES",
                         onClick = { selectedRarities = Rarity.entries.toSet() },
                         borderColor = HexBorder,
-                        height = 40.dp,
+                        height = 48.dp,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -605,7 +605,7 @@ private fun BulkBurnDialog(
                 enabled = copiesToBurn > 0,
                 onClick = { onConfirmBurn(matchingCards.map { it.id }.toSet()) },
                 containerColor = DeepBurgundy,
-                height = 44.dp,
+                height = 48.dp,
                 modifier = Modifier.testTag("bulk_burn_confirm_button")
             )
         },

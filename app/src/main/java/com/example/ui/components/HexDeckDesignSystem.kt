@@ -63,10 +63,14 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,10 +82,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -459,7 +466,7 @@ fun HEXDECKBottomNavigation(
             // Sliding brighter glass "lens" pill behind the active tab
             Box(
                 modifier = Modifier
-                    .offset(x = lensOffset)
+                    .offset { IntOffset(lensOffset.roundToPx(), 0) }
                     .width(tabWidth)
                     .fillMaxHeight()
                     .liquidGlassSurface(
@@ -548,17 +555,16 @@ fun HEXDECKBottomNavigation(
                             )
                         }
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
+                        FitButtonText(
                             text = tab.label,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = contentColor,
                                 fontSize = 9.5.sp,
-                                letterSpacing = 0.2.sp,
+                                letterSpacing = 0.15.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            )
+                            ),
+                            minFontSize = 7.5.sp,
+                            modifier = Modifier.padding(horizontal = 2.dp)
                         )
                     }
                 }
@@ -708,6 +714,54 @@ fun SectionHeader(
     }
 }
 
+/**
+ * Single-line button label that automatically scales its font size down (smoothly down to
+ * [minFontSize]) whenever the button width is too narrow for the full label to fit.
+ */
+@Composable
+fun FitButtonText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+    color: Color = Color.Unspecified,
+    minFontSize: TextUnit = 8.5.sp,
+    maxLines: Int = 1,
+    textAlign: TextAlign = TextAlign.Center
+) {
+    val startSizeSp = if (style.fontSize.isSp) style.fontSize.value else 12.5f
+    val minSizeSp = minFontSize.value.coerceAtMost(startSizeSp)
+    var currentSizeSp by remember(text, startSizeSp, minSizeSp, maxLines) { mutableFloatStateOf(startSizeSp) }
+    var readyToDraw by remember(text, startSizeSp, minSizeSp, maxLines) { mutableStateOf(false) }
+
+    Text(
+        text = text,
+        color = color,
+        maxLines = maxLines,
+        softWrap = maxLines > 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = textAlign,
+        style = style.copy(
+            fontSize = currentSizeSp.sp,
+            letterSpacing = if (currentSizeSp < startSizeSp) {
+                if (style.letterSpacing.isSp) style.letterSpacing * (currentSizeSp / startSizeSp)
+                else 0.sp
+            } else {
+                style.letterSpacing
+            }
+        ),
+        onTextLayout = { result ->
+            if ((result.didOverflowWidth || result.didOverflowHeight) && currentSizeSp > minSizeSp) {
+                currentSizeSp = (currentSizeSp - 0.5f).coerceAtLeast(minSizeSp)
+            } else {
+                readyToDraw = true
+            }
+        },
+        modifier = modifier.drawWithContent {
+            if (readyToDraw) drawContent()
+        }
+    )
+}
+
 @Composable
 fun PrimaryActionButton(
     text: String,
@@ -731,7 +785,7 @@ fun PrimaryActionButton(
         enabled = enabled,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(HexDeckTokens.PillCorner),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -750,16 +804,15 @@ fun PrimaryActionButton(
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
         }
-        Text(
+        FitButtonText(
             text = text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge.copy(
                 color = if (enabled) contentColor else TextMuted,
-                letterSpacing = 0.8.sp
-            )
+                letterSpacing = 0.7.sp
+            ),
+            minFontSize = 8.5.sp
         )
     }
 }
@@ -779,7 +832,7 @@ fun SecondaryActionButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(HexDeckTokens.PillCorner),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
         border = BorderStroke(1.dp, if (enabled) borderColor else HexBorder.copy(alpha = 0.5f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = Color.Transparent,
@@ -790,17 +843,16 @@ fun SecondaryActionButton(
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
         }
-        Text(
+        FitButtonText(
             text = text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge.copy(
                 color = if (enabled) contentColor else TextMuted,
                 fontSize = 11.5.sp,
-                letterSpacing = 0.7.sp
-            )
+                letterSpacing = 0.6.sp
+            ),
+            minFontSize = 8.5.sp
         )
     }
 }

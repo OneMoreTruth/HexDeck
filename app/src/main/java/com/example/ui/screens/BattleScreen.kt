@@ -74,6 +74,7 @@ import com.example.model.PlayerProfile
 import com.example.model.RoundOutcome
 import com.example.model.StatCategory
 import com.example.ui.BattleStage
+import com.example.ui.components.FitButtonText
 import com.example.ui.components.FlippableCard
 import com.example.ui.components.HorrorCardView
 import com.example.ui.components.ParticleBurst
@@ -269,11 +270,12 @@ private fun DeckSelectStage(
                     if (catalog.isNotEmpty()) {
                         Button(
                             onClick = onGoToPacks,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                             modifier = Modifier.height(50.dp).testTag("go_to_packs_from_battle")
                         ) {
-                            Text("OPEN PACKS", style = MaterialTheme.typography.labelLarge)
+                            FitButtonText(text = "OPEN PACKS", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -310,20 +312,20 @@ private fun DeckSelectStage(
                     if (selectedDeck.isNotEmpty()) {
                         OutlinedButton(
                             onClick = onClearDeck,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
-                            Text("CLEAR", style = MaterialTheme.typography.labelSmall.copy(color = AshGray))
+                            FitButtonText(text = "CLEAR", style = MaterialTheme.typography.labelSmall.copy(color = AshGray))
                         }
                     }
                     OutlinedButton(
                         onClick = onAutoPick,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.height(48.dp).testTag("auto_pick_deck_button")
                     ) {
                         Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoinGold)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("AUTO-PICK", style = MaterialTheme.typography.labelSmall.copy(color = CoinGold))
+                        FitButtonText(text = "AUTO-PICK", style = MaterialTheme.typography.labelSmall.copy(color = CoinGold))
                     }
                 }
             }
@@ -572,11 +574,15 @@ private fun RoundClashStage(summary: BattleSummary, roundIndex: Int, onAdvance: 
             Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = onAdvance,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp).testTag("battle_advance_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
             ) {
-                Text(if (roundIndex == summary.rounds.lastIndex) "VIEW SPOILS" else "NEXT ROUND", style = MaterialTheme.typography.labelLarge)
+                FitButtonText(
+                    text = if (roundIndex == summary.rounds.lastIndex) "VIEW SPOILS" else "NEXT ROUND",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -630,11 +636,22 @@ private fun BattleSummaryStage(summary: BattleSummary, onPlayAgain: () -> Unit, 
             }
             Spacer(modifier = Modifier.height(22.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onEditDeck, modifier = Modifier.weight(1f).height(50.dp).testTag("edit_deck_button"), shape = RoundedCornerShape(14.dp)) {
-                    Text("EDIT DECK", style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(
+                    onClick = onEditDeck,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(50.dp).testTag("edit_deck_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    FitButtonText(text = "EDIT DECK", style = MaterialTheme.typography.labelLarge)
                 }
-                Button(onClick = onPlayAgain, modifier = Modifier.weight(1.2f).height(50.dp).testTag("play_again_button"), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)) {
-                    Text("CLASH AGAIN", style = MaterialTheme.typography.labelLarge)
+                Button(
+                    onClick = onPlayAgain,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1.2f).height(50.dp).testTag("play_again_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                ) {
+                    FitButtonText(text = "CLASH AGAIN", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

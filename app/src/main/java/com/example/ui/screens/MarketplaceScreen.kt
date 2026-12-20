@@ -51,8 +51,10 @@ import com.example.model.PlayerProfile
 import com.example.model.TradeHistoryEntry
 import com.example.model.TradeListing
 import com.example.model.formatCount
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.components.BoosterPackTile
 import com.example.ui.components.FeaturedPackCard
+import com.example.ui.components.FitButtonText
 import com.example.ui.components.GemsComingSoonDialog
 import com.example.ui.components.HexDeckTokens
 import com.example.ui.components.PackDetailScreen
@@ -152,6 +154,7 @@ fun MarketplaceScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
+                        .minimumInteractiveComponentSize()
                         .background(HexBackground)
                         .border(1.dp, AgedBrass.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .clickable { showGemsComingSoon = true }
@@ -161,9 +164,10 @@ fun MarketplaceScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(Icons.Default.Schedule, contentDescription = null, tint = AgedBrass, modifier = Modifier.size(13.dp))
-                    Text(
+                    FitButtonText(
                         text = "GEMS · SOON",
-                        style = MaterialTheme.typography.labelSmall.copy(color = AgedBrass, fontSize = 9.sp)
+                        style = MaterialTheme.typography.labelSmall.copy(color = AgedBrass, fontSize = 9.sp),
+                        minFontSize = 7.5.sp
                     )
                 }
             }
@@ -183,7 +187,7 @@ fun MarketplaceScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(48.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (selected) DeepBurgundy else HexBackground)
                             .border(
@@ -192,10 +196,11 @@ fun MarketplaceScreen(
                                 RoundedCornerShape(9.dp)
                             )
                             .clickable { onSelectSubTab(tab) }
+                            .padding(horizontal = 8.dp)
                             .testTag("market_subtab_${tab.name.lowercase()}"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
+                        FitButtonText(
                             text = if (tab == MarketSubTab.TRADES && trades.isNotEmpty()) {
                                 "${tab.label.uppercase()} (${trades.size})"
                             } else tab.label.uppercase(),

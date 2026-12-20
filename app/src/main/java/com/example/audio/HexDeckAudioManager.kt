@@ -138,7 +138,11 @@ object HexDeckAudioManager {
                         if (ambientPlayer === mp) {
                             ambientPrepared = true
                             if (isInForeground && _isSoundEnabled.value) {
-                                mp.start()
+                                try {
+                                    mp.start()
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Unable to start prepared ambient player", e)
+                                }
                             }
                         }
                     }

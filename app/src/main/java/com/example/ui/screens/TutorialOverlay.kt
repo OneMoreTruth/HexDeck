@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -93,6 +94,7 @@ import com.example.R
 import com.example.config.AppConfig
 import com.example.model.BottomTab
 import com.example.model.Rarity
+import com.example.ui.components.FitButtonText
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CinzelFontFamily
@@ -277,6 +279,7 @@ fun TutorialOverlay(
                             onClick = {
                                 scope.launch { pagerState.animateScrollToPage(currentPage - 1) }
                             },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
@@ -291,7 +294,7 @@ fun TutorialOverlay(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
+                            FitButtonText(
                                 text = "BACK",
                                 style = MaterialTheme.typography.labelLarge.copy(color = BoneWhite)
                             )
@@ -306,6 +309,7 @@ fun TutorialOverlay(
                                 scope.launch { pagerState.animateScrollToPage(currentPage + 1) }
                             }
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(if (currentPage > 0) 1.5f else 1f)
                             .height(50.dp)
@@ -316,12 +320,13 @@ fun TutorialOverlay(
                             contentColor = BoneWhite
                         )
                     ) {
-                        Text(
+                        FitButtonText(
                             text = if (isLastPage) "OPEN FREE PACKS" else "NEXT",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 color = BoneWhite,
-                                letterSpacing = 1.1.sp
-                            )
+                                letterSpacing = 0.9.sp
+                            ),
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(

@@ -82,6 +82,7 @@ import com.example.service.createAccountWithEmail
 import com.example.service.onGoogleSignInClicked
 import com.example.service.sendPasswordReset
 import com.example.service.signInWithEmail
+import com.example.ui.components.FitButtonText
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.SuccessEmerald
@@ -415,7 +416,8 @@ fun AuthScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
@@ -424,7 +426,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
+                            FitButtonText(
                                 text = if (isSignUpMode) "CREATING ACCOUNT..." else "SIGNING IN...",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = CinzelFontFamily,
@@ -432,7 +434,8 @@ fun AuthScreen(
                                     fontSize = 14.sp,
                                     letterSpacing = 1.2.sp,
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                minFontSize = 9.5.sp
                             )
                         } else {
                             Icon(
@@ -442,7 +445,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
+                            FitButtonText(
                                 text = if (isSignUpMode) "CREATE ACCOUNT" else "SIGN IN WITH EMAIL",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = CinzelFontFamily,
@@ -450,7 +453,8 @@ fun AuthScreen(
                                     fontSize = 14.sp,
                                     letterSpacing = 1.2.sp,
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                minFontSize = 9.5.sp
                             )
                         }
                     }
@@ -537,7 +541,8 @@ fun AuthScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     ) {
                         if (isGoogleLoading || isCheckingSession) {
                             CircularProgressIndicator(
@@ -546,7 +551,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
+                            FitButtonText(
                                 text = if (isCheckingSession) "CHECKING SESSION..." else "SIGNING IN...",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = CinzelFontFamily,
@@ -554,7 +559,8 @@ fun AuthScreen(
                                     fontSize = 14.sp,
                                     letterSpacing = 1.1.sp,
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                minFontSize = 9.5.sp
                             )
                         } else {
                             Icon(
@@ -564,7 +570,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
+                            FitButtonText(
                                 text = "SIGN IN WITH GOOGLE",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = CinzelFontFamily,
@@ -572,7 +578,8 @@ fun AuthScreen(
                                     fontSize = 14.sp,
                                     letterSpacing = 1.1.sp,
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                minFontSize = 9.5.sp
                             )
                         }
                     }
@@ -701,7 +708,7 @@ private fun AuthModeTab(
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        FitButtonText(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = CinzelFontFamily,
@@ -710,7 +717,8 @@ private fun AuthModeTab(
                 letterSpacing = 1.0.sp,
                 fontSize = 11.5.sp
             ),
-            maxLines = 1
+            minFontSize = 8.5.sp,
+            modifier = Modifier.padding(horizontal = 8.dp)
         )
     }
 }

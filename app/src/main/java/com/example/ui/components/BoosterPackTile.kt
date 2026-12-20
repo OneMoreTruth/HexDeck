@@ -300,9 +300,8 @@ fun BoosterPackTile(
                 modifier = Modifier.size(13.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Text(
+            FitButtonText(
                 text = "${formatCount(tier.cost)} $currencyUnit",
-                maxLines = 1,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontSize = 10.5.sp,
                     color = when {
@@ -311,7 +310,8 @@ fun BoosterPackTile(
                         isPremium || tier.usesShards -> TextPrimary
                         else -> HexBackground
                     }
-                )
+                ),
+                minFontSize = 8.sp
             )
         }
 

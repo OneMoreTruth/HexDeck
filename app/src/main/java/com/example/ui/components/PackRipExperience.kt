@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -626,6 +627,7 @@ fun InteractivePackRipView(
             if (stage == RipSequenceStage.READY) {
                 Button(
                     onClick = triggerRipSequence,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isFreePack) RarityLegendaryGold else CrimsonPrimary,
@@ -637,9 +639,9 @@ fun InteractivePackRipView(
                         .testTag("tap_rip_button")
                 ) {
                     Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        "TAP TO RIP OPEN",
+                    Spacer(modifier = Modifier.width(6.dp))
+                    FitButtonText(
+                        text = "TAP TO RIP OPEN",
                         style = MaterialTheme.typography.labelLarge.copy(
                             color = if (isFreePack) Obsidian else BoneWhite
                         )

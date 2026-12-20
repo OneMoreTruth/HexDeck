@@ -46,12 +46,14 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
 import com.example.model.formatCount
+import com.example.ui.components.FitButtonText
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CoinGold
@@ -225,6 +227,7 @@ fun FriendsScreen(
                     canClaimMilestone -> {
                         Button(
                             onClick = onClaimMilestone,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -232,9 +235,12 @@ fun FriendsScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = CoinGold, contentColor = Obsidian)
                         ) {
-                            Text(
-                                "CLAIM +${formatCount(rewardCoins)} COINS",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            FitButtonText(
+                                text = "CLAIM +${formatCount(rewardCoins)} COINS",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = Obsidian,
+                                    fontWeight = FontWeight.Bold
+                                )
                             )
                         }
                     }
@@ -281,13 +287,17 @@ fun FriendsScreen(
                         friendCode = ""
                     },
                     enabled = friendCode.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     modifier = Modifier
                         .height(54.dp)
                         .testTag("add_friend_button"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                 ) {
-                    Text("ADD", color = BoneWhite)
+                    FitButtonText(
+                        text = "ADD",
+                        style = MaterialTheme.typography.labelLarge.copy(color = BoneWhite)
+                    )
                 }
             }
         }
@@ -320,23 +330,41 @@ fun FriendsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(request.senderName, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
-                        Text(request.senderCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                        Text(
+                            request.senderName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
+                        )
+                        Text(
+                            request.senderCode,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                        )
                     }
                     Button(
                         onClick = { onRespond(request.id, true) },
                         modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                     ) {
-                        Text("ACCEPT", fontSize = 11.sp, color = BoneWhite)
+                        FitButtonText(
+                            text = "ACCEPT",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite),
+                            minFontSize = 8.5.sp
+                        )
                     }
                     OutlinedButton(
                         onClick = { onRespond(request.id, false) },
                         modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                     ) {
-                        Text("DECLINE", fontSize = 11.sp, color = BoneWhite)
+                        FitButtonText(
+                            text = "DECLINE",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite),
+                            minFontSize = 8.5.sp
+                        )
                     }
                 }
             }
@@ -387,24 +415,42 @@ fun FriendsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(friend.name, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
-                        Text(friend.friendCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                        Text(
+                            friend.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
+                        )
+                        Text(
+                            friend.friendCode,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                        )
                     }
                     OutlinedButton(
                         onClick = onOpenTradeTab,
                         modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                     ) {
                         Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoinGold)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("TRADE", color = CoinGold, fontSize = 10.sp)
+                        FitButtonText(
+                            text = "TRADE",
+                            style = MaterialTheme.typography.labelLarge.copy(color = CoinGold, fontSize = 10.5.sp),
+                            minFontSize = 8.5.sp
+                        )
                     }
                     OutlinedButton(
                         onClick = { onBlock(friend.id) },
                         modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                     ) {
-                        Text("BLOCK", color = WarningAmber, fontSize = 10.sp)
+                        FitButtonText(
+                            text = "BLOCK",
+                            style = MaterialTheme.typography.labelLarge.copy(color = WarningAmber, fontSize = 10.5.sp),
+                            minFontSize = 8.5.sp
+                        )
                     }
                 }
             }

@@ -67,6 +67,7 @@ import com.example.model.BattleMatch
 import com.example.model.BattleMode
 import com.example.model.BotDifficulty
 import com.example.model.HorrorCard
+import com.example.ui.components.FitButtonText
 import com.example.ui.components.HorrorCardView
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
@@ -119,17 +120,16 @@ fun BattleModeSelector(
                     tint = if (selected) BoneWhite else AshGray,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
+                Spacer(modifier = Modifier.width(4.dp))
+                FitButtonText(
                     text = mode.label.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = if (selected) BoneWhite else AshGray,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 10.sp,
-                        letterSpacing = 0.8.sp
+                        letterSpacing = 0.5.sp
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    minFontSize = 7.5.sp
                 )
             }
         }
@@ -171,13 +171,14 @@ fun BotModePanel(
                         .testTag("bot_diff_${diff.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
+                    FitButtonText(
                         text = diff.label.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = if (selected) accent else BoneWhite,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp
-                        )
+                        ),
+                        minFontSize = 7.5.sp
                     )
                     Text(
                         text = "+${diff.winCoins}c",
@@ -192,6 +193,7 @@ fun BotModePanel(
         Button(
             onClick = onStartBattle,
             enabled = deckReady,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -202,8 +204,8 @@ fun BotModePanel(
                 disabledContainerColor = Color(0xFF27272A)
             )
         ) {
-            Text(
-                if (deckReady) "CLASH VS ${selectedDifficulty.label.uppercase()} BOT"
+            FitButtonText(
+                text = if (deckReady) "CLASH VS ${selectedDifficulty.label.uppercase()} BOT"
                 else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
                 style = MaterialTheme.typography.labelLarge
             )
@@ -223,6 +225,7 @@ fun StrangerModePanel(
         Button(
             onClick = onQuickMatch,
             enabled = deckReady,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -234,9 +237,9 @@ fun StrangerModePanel(
             )
         ) {
             Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                if (deckReady) "FIND ONLINE MATCH (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
+            Spacer(modifier = Modifier.width(6.dp))
+            FitButtonText(
+                text = if (deckReady) "FIND ONLINE MATCH (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
                 else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
                 style = MaterialTheme.typography.labelLarge
             )
@@ -280,12 +283,15 @@ fun StrangerModePanel(
                     Button(
                         onClick = { onJoinMatch(match.id) },
                         enabled = deckReady,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SuccessEmerald, contentColor = Obsidian),
                         modifier = Modifier.height(48.dp).testTag("join_lobby_${match.id}")
                     ) {
-                        Text("DUEL", style = MaterialTheme.typography.labelSmall.copy(color = Obsidian, fontWeight = FontWeight.Bold))
+                        FitButtonText(
+                            text = "DUEL",
+                            style = MaterialTheme.typography.labelSmall.copy(color = Obsidian, fontWeight = FontWeight.Bold)
+                        )
                     }
                 }
             }
@@ -306,6 +312,7 @@ fun FriendModePanel(
         Button(
             onClick = onCreatePrivateDuel,
             enabled = deckReady,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -317,9 +324,9 @@ fun FriendModePanel(
             )
         ) {
             Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                if (deckReady) "CREATE PRIVATE ROOM (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
+            Spacer(modifier = Modifier.width(6.dp))
+            FitButtonText(
+                text = if (deckReady) "CREATE PRIVATE ROOM (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
                 else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
                 style = MaterialTheme.typography.labelLarge
             )
@@ -348,10 +355,14 @@ fun FriendModePanel(
             OutlinedButton(
                 onClick = { onJoinByCode(roomCodeInput) },
                 enabled = deckReady && roomCodeInput.trim().length >= 4,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.height(52.dp).testTag("join_friend_duel_button")
             ) {
-                Text("JOIN", style = MaterialTheme.typography.labelLarge.copy(color = if (deckReady && roomCodeInput.trim().length >= 4) BoneWhite else AshGray))
+                FitButtonText(
+                    text = "JOIN",
+                    style = MaterialTheme.typography.labelLarge.copy(color = if (deckReady && roomCodeInput.trim().length >= 4) BoneWhite else AshGray)
+                )
             }
         }
     }
@@ -478,13 +489,17 @@ fun WaitingOpponentStage(
         Spacer(modifier = Modifier.height(22.dp))
         OutlinedButton(
             onClick = onCancel,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("cancel_waiting_match_button")
         ) {
-            Text("CANCEL & RETURN", style = MaterialTheme.typography.labelLarge.copy(color = AshGray))
+            FitButtonText(
+                text = "CANCEL & RETURN",
+                style = MaterialTheme.typography.labelLarge.copy(color = AshGray)
+            )
         }
     }
 }

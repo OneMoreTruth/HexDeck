@@ -74,6 +74,7 @@ import com.example.model.TradeHistoryEntry
 import com.example.model.PlayerProfile
 import com.example.model.TRADE_REQUEST_NO_OFFER
 import com.example.model.TradeListing
+import com.example.ui.components.FitButtonText
 import com.example.ui.components.HorrorCardView
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
@@ -129,37 +130,51 @@ fun TradeScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (player.friendCode.isNotBlank()) "Your Code: ${player.friendCode}" else "Loading code...",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(color = CoinGold, fontWeight = FontWeight.SemiBold)
+                )
+                Text(
+                    "Friend-code trades only · Offers addressed to you",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 10.5.sp)
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (player.friendCode.isNotBlank()) "Your Code: ${player.friendCode}" else "Loading code...",
-                        style = MaterialTheme.typography.titleSmall.copy(color = CoinGold, fontWeight = FontWeight.SemiBold)
-                    )
-                    Text(
-                        "Friend-code trades only · Offers addressed to you",
-                        style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 10.5.sp)
-                    )
-                }
                 OutlinedButton(
                     onClick = { modalInitialWantedCardId = null; isDirectTradeMode = true; showCreateDialog = true },
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(48.dp).testTag("direct_trade_button")
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1.25f).height(48.dp).testTag("direct_trade_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Ask or Send Trade", tint = BoneWhite, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("ASK / SEND", maxLines = 1, style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    FitButtonText(
+                        text = "ASK / SEND",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite)
+                    )
                 }
                 OutlinedButton(
                     onClick = { showFriends = true },
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(48.dp).testTag("friends_button")
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("friends_button")
                 ) {
-                    Text("FRIENDS", maxLines = 1, style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp))
+                    FitButtonText(
+                        text = "FRIENDS",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite)
+                    )
                 }
             }
         }
@@ -175,19 +190,37 @@ fun TradeScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Incoming (${incomingTrades.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
+                text = {
+                    FitButtonText(
+                        text = "Incoming (${incomingTrades.size})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                        minFontSize = 8.5.sp
+                    )
+                },
                 modifier = Modifier.testTag("trade_tab_marketplace")
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("My Trades (${myTrades.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
+                text = {
+                    FitButtonText(
+                        text = "My Trades (${myTrades.size})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                        minFontSize = 8.5.sp
+                    )
+                },
                 modifier = Modifier.testTag("trade_tab_my_trades")
             )
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                text = { Text("History (${tradeHistory.size})", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)) },
+                text = {
+                    FitButtonText(
+                        text = "History (${tradeHistory.size})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                        minFontSize = 8.5.sp
+                    )
+                },
                 modifier = Modifier.testTag("trade_tab_history")
             )
         }
@@ -220,8 +253,8 @@ fun TradeScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            if (duplicateCards.isNotEmpty()) "ASK OR SWAP WITH FRIEND" else "ASK FRIEND FOR A CARD",
+                        FitButtonText(
+                            text = if (duplicateCards.isNotEmpty()) "ASK OR SWAP WITH FRIEND" else "ASK FRIEND FOR A CARD",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
                         )
                     }
@@ -312,12 +345,19 @@ fun TradeScreen(
             confirmButton = {
                 Button(
                     onClick = { onAcceptTrade(pending.id); confirmAcceptListing = null },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-                ) { Text(if (pending.isCardRequest) "SEND CARD" else "ACCEPT", style = MaterialTheme.typography.labelLarge) }
+                ) {
+                    FitButtonText(
+                        text = if (pending.isCardRequest) "SEND CARD" else "ACCEPT",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { confirmAcceptListing = null }) {
-                    Text("CANCEL", style = MaterialTheme.typography.labelLarge.copy(color = AshGray))
+                    FitButtonText(text = "CANCEL", style = MaterialTheme.typography.labelLarge.copy(color = AshGray))
                 }
             }
         )
@@ -472,17 +512,22 @@ private fun TradeListingCard(
         if (listing.isMine) {
             OutlinedButton(
                 onClick = onCancel,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("cancel_trade_${listing.id}"),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = CrimsonPrimary)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (listing.isCardRequest) "CANCEL REQUEST" else "CANCEL & RECLAIM", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                FitButtonText(
+                    text = if (listing.isCardRequest) "CANCEL REQUEST" else "CANCEL & RECLAIM",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp)
+                )
             }
         } else {
             Button(
                 onClick = onAccept,
                 enabled = canAfford,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("accept_trade_${listing.id}"),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary, disabledContainerColor = Color(0xFF27272A))
@@ -493,7 +538,10 @@ private fun TradeListingCard(
                     listing.wantedCoins != null -> "NEED ${listing.wantedCoins} COINS"
                     else -> "MISSING REQUESTED CARD"
                 }
-                Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FitButtonText(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp)
+                )
             }
         }
     }
@@ -566,9 +614,16 @@ private fun FriendsDialog(
                 Button(
                     onClick = { onSendRequest(friendCode); friendCode = "" },
                     enabled = friendCode.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(48.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-                ) { Text("ADD", style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp)) }
+                ) {
+                    FitButtonText(
+                        text = "ADD",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite)
+                    )
+                }
             }
             if (requests.isNotEmpty()) {
                 Text("REQUESTS", style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp))
@@ -579,14 +634,45 @@ private fun FriendsDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(request.senderName, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
-                            Text(request.senderCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                            Text(
+                                request.senderName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
+                            )
+                            Text(
+                                request.senderCode,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                            )
                         }
                         if (request.recipientId == request.senderId) {
                             Text("", modifier = Modifier.size(0.dp))
                         } else {
-                            Button(onClick = { onRespond(request.id, true) }, contentPadding = PaddingValues(horizontal = 10.dp), colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)) { Text("ACCEPT", fontSize = 9.sp) }
-                            OutlinedButton(onClick = { onRespond(request.id, false) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("DECLINE", fontSize = 9.sp) }
+                            Button(
+                                onClick = { onRespond(request.id, true) },
+                                modifier = Modifier.height(48.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                            ) {
+                                FitButtonText(
+                                    text = "ACCEPT",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp, color = BoneWhite),
+                                    minFontSize = 8.5.sp
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onRespond(request.id, false) },
+                                modifier = Modifier.height(48.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                            ) {
+                                FitButtonText(
+                                    text = "DECLINE",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.5.sp, color = BoneWhite),
+                                    minFontSize = 8.5.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -601,10 +687,25 @@ private fun FriendsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(friend.name, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
-                            Text(friend.friendCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                            Text(
+                                friend.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
+                            )
+                            Text(
+                                friend.friendCode,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                            )
                         }
-                        TextButton(onClick = { onBlock(friend.id) }) { Text("BLOCK", color = WarningAmber, fontSize = 10.sp) }
+                        TextButton(onClick = { onBlock(friend.id) }) {
+                            FitButtonText(
+                                text = "BLOCK",
+                                style = MaterialTheme.typography.labelLarge.copy(color = WarningAmber, fontSize = 10.5.sp)
+                            )
+                        }
                     }
                 }
             }
@@ -738,15 +839,23 @@ private fun CreateTradeModal(
                     style = MaterialTheme.typography.bodyMedium.copy(color = AshGray)
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
-                        Text("CLOSE")
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        FitButtonText(text = "CLOSE", style = MaterialTheme.typography.labelLarge)
                     }
                     Button(
                         onClick = onGoToFriends,
-                        modifier = Modifier.weight(1.2f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1.3f).height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                     ) {
-                        Text("GO TO FRIENDS", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                        FitButtonText(
+                            text = "GO TO FRIENDS",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp)
+                        )
                     }
                 }
                 return@Column
@@ -926,8 +1035,12 @@ private fun CreateTradeModal(
                 (if (!requestOnlyMode && requestCoinsMode) parsedCoins != null else selectedWantedCardId != null)
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Text("CANCEL", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                OutlinedButton(
+                    onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    FitButtonText(text = "CANCEL", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
                 }
                 Button(
                     onClick = {
@@ -939,11 +1052,12 @@ private fun CreateTradeModal(
                         )
                     },
                     enabled = canSubmit,
-                    modifier = Modifier.weight(1.2f).height(48.dp).testTag("submit_trade_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1.3f).height(48.dp).testTag("submit_trade_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                 ) {
-                    Text(
-                        when {
+                    FitButtonText(
+                        text = when {
                             requestOnlyMode -> "SEND REQUEST"
                             initialDirectMode -> "SEND"
                             else -> "POST"

@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -86,6 +87,7 @@ import com.example.model.formatCount
 import com.example.model.formatPackCountdown
 import com.example.ui.PackStage
 import kotlinx.coroutines.delay
+import com.example.ui.components.FitButtonText
 import com.example.ui.components.FlippableCard
 import com.example.ui.components.GemsComingSoonDialog
 import com.example.ui.components.InteractivePackRipView
@@ -451,6 +453,7 @@ private fun PackVaultView(
             Button(
                 onClick = onClaimDailyBonus,
                 enabled = dailyBonusAvailable,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CoinGold,
@@ -460,7 +463,7 @@ private fun PackVaultView(
                 ),
                 modifier = Modifier.height(48.dp).testTag("claim_daily_bonus_button")
             ) {
-                Text(
+                FitButtonText(
                     text = if (dailyBonusAvailable) "CLAIM" else "DONE",
                     style = MaterialTheme.typography.labelLarge.copy(
                         color = if (dailyBonusAvailable) Obsidian else AshGray,
@@ -524,6 +527,7 @@ private fun PackVaultView(
                     Button(
                         onClick = { onBuyPack(PackTier.STANDARD, true, false) },
                         enabled = catalogCount > 0,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("claim_free_pack_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -533,7 +537,10 @@ private fun PackVaultView(
                             disabledContentColor = AshGray
                         )
                     ) {
-                        Text("OPEN STANDARD CRYPT", style = MaterialTheme.typography.labelLarge.copy(color = Obsidian, fontSize = 11.sp))
+                        FitButtonText(
+                            text = "OPEN STANDARD CRYPT",
+                            style = MaterialTheme.typography.labelLarge.copy(color = Obsidian, fontSize = 11.sp)
+                        )
                     }
                 }
             }
@@ -761,9 +768,10 @@ private fun PackVaultView(
             TextButton(onClick = { onShowPackRates(selectedTier) }) {
                 Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(14.dp), tint = BoneWhite)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
+                FitButtonText(
                     text = "VIEW FULL DROP RATES & SHARD RULES",
-                    style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, letterSpacing = 0.8.sp)
+                    style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, letterSpacing = 0.6.sp),
+                    minFontSize = 8.sp
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -776,6 +784,7 @@ private fun PackVaultView(
                     }
                 },
                 enabled = selectedTier.isGemsOnly || canOpen,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -802,8 +811,8 @@ private fun PackVaultView(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                Spacer(modifier = Modifier.width(6.dp))
+                FitButtonText(
                     text = when {
                         selectedTier.isGemsOnly -> "${formatCount(selectedTier.cost)} GEMS · COMING SOON"
                         catalogCount == 0 -> "AWAITING CARD CATALOG"
@@ -823,10 +832,11 @@ private fun PackVaultView(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedButton(
                     onClick = onShowGemsComingSoon,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text(
+                    FitButtonText(
                         text = "OR ${selectedTier.gemCost} GEMS · COMING SOON",
                         style = MaterialTheme.typography.labelLarge.copy(color = CoinGold, fontSize = 11.sp)
                     )
@@ -1037,6 +1047,7 @@ private fun TimedFreePackCard(
         Button(
             onClick = onClaimTimedPack,
             enabled = isReady && catalogCount > 0,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -1054,8 +1065,8 @@ private fun TimedFreePackCard(
                 contentDescription = null,
                 modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
+            Spacer(modifier = Modifier.width(6.dp))
+            FitButtonText(
                 text = when {
                     catalogCount == 0 -> "AWAITING CARD CATALOG"
                     isReady -> "CLAIM FREE PACK"
@@ -1172,20 +1183,22 @@ private fun PackRevealGridView(
         if (!allRevealed) {
             Button(
                 onClick = onFlipAll,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("flip_all_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
             ) {
-                Text("REVEAL ALL", style = MaterialTheme.typography.labelLarge)
+                FitButtonText(text = "REVEAL ALL", style = MaterialTheme.typography.labelLarge)
             }
         } else {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onReturn,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.weight(1f).height(50.dp).testTag("return_to_vault_button"),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("VAULT", style = MaterialTheme.typography.labelLarge)
+                    FitButtonText(text = "VAULT", style = MaterialTheme.typography.labelLarge)
                 }
                 val unitSuffix = when {
                     tier.isGemsOnly -> " G"
@@ -1196,6 +1209,7 @@ private fun PackRevealGridView(
                 Button(
                     onClick = onOpenAnother,
                     enabled = canBuyAgain && !tier.isGemsOnly,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.weight(1.3f).height(50.dp).testTag("open_another_button"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -1203,8 +1217,8 @@ private fun PackRevealGridView(
                         disabledContainerColor = Color(0xFF27272A)
                     )
                 ) {
-                    Text(
-                        when {
+                    FitButtonText(
+                        text = when {
                             isTimedFreePack -> "NEXT IN ${AppConfig.FREE_PACK_COOLDOWN_HOURS}H"
                             isFreePack && freePacksRemaining > 0 -> "OPEN FREE ($freePacksRemaining)"
                             isFreePack -> "NO FREE LEFT"
