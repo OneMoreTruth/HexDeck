@@ -328,13 +328,13 @@ class FirestoreGameService(
         val path = "friend_requests"
         emitAll(
             db.collection(path)
-                .whereArrayContains("participantIds", uid)
+                .whereEqualTo("recipientId", uid)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
                         FirestoreFriendRequestDoc::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).filter { it.status == "PENDING" && it.recipientId == uid }.map { doc ->
+                    ).filter { it.status == "PENDING" }.map { doc ->
                         FriendRequest(
                             id = doc.id,
                             senderId = doc.senderId,

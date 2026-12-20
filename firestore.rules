@@ -150,7 +150,8 @@ service cloud.firestore {
 
     // --- /friend_requests/{requestId} ---
     match /friend_requests/{requestId} {
-      allow get, list: if isSignedIn() && resource.data.participantIds.hasAny([request.auth.uid]);
+      // The client query is scoped to the recipient, so requests cannot leak between users.
+      allow get, list: if isSignedIn() && resource.data.recipientId == request.auth.uid;
       allow create: if isSignedIn() &&
                        incoming().senderId == request.auth.uid &&
                        incoming().participantIds.hasAll([incoming().senderId, incoming().recipientId]) &&
