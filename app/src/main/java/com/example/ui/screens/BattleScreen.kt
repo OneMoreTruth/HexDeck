@@ -397,6 +397,7 @@ private fun DeckSelectStage(
                         ownedCount = ownedQty,
                         isCompact = true,
                         isSelected = pickedCount > 0,
+                        animateAmbientEffects = false,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (pickedCount > 0) {

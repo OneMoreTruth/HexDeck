@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,34 +10,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,387 +40,372 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.example.model.FriendChatMessage
+import com.example.config.AppConfig
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
+import com.example.model.formatCount
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CoinGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.CryptSurface
 import com.example.ui.theme.Obsidian
+import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.ZincBorder
 
 @Composable
 fun FriendsScreen(
     ownFriendCode: String,
+    friendMilestoneClaimed: Boolean,
     friends: List<FriendProfile>,
     requests: List<FriendRequest>,
     onSendRequest: (String) -> Unit,
     onRespond: (String, Boolean) -> Unit,
     onBlock: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    activeChatFriend: FriendProfile? = null,
-    friendMessages: List<FriendChatMessage> = emptyList(),
-    onOpenChat: (FriendProfile) -> Unit = {},
-    onCloseChat: () -> Unit = {},
-    onSendMessage: (String) -> Unit = {},
-    onTradeWithFriend: (FriendProfile) -> Unit = {},
-    onCopyFriendCode: () -> Unit = {}
+    onClaimMilestone: () -> Unit,
+    onOpenTradeTab: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var friendCode by remember { mutableStateOf("") }
+    var copiedBanner by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
-    val activeFriends = remember(friends) { friends.filter { it.status == "ACTIVE" } }
 
-    Column(
+    val activeFriends = remember(friends) { friends.filter { it.status == "ACTIVE" } }
+    val target = AppConfig.FRIEND_MILESTONE_TARGET
+    val rewardCoins = AppConfig.FRIEND_MILESTONE_REWARD_COINS
+    val progress = (activeFriends.size.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+    val canClaimMilestone = activeFriends.size >= target && !friendMilestoneClaimed
+
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .testTag("friends_screen"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Friends", style = MaterialTheme.typography.displayMedium)
-        Text(
-            "Add friends by code to chat, duel, and send direct card trades.",
-            style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(CryptSurface)
-                .border(1.dp, CoinGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("YOUR FRIEND CODE", color = AshGray, fontSize = 11.sp, letterSpacing = 1.sp)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Friends", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    text = ownFriendCode.ifBlank { "Generating your code..." },
-                    color = CoinGold,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
+                    "Only accepted friends can send or receive card trades.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
                 )
-                Text("Share this code so another player can add you.", color = AshGray, fontSize = 12.sp)
-            }
-            if (ownFriendCode.isNotBlank()) {
-                OutlinedButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(ownFriendCode))
-                        onCopyFriendCode()
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = "Copy friend code",
-                        tint = CoinGold,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("COPY", color = CoinGold, fontSize = 11.sp)
-                }
             }
         }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = friendCode,
-                onValueChange = { friendCode = it.uppercase() },
-                label = { Text("Friend code (e.g. CRYPT-1234)") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CrimsonPrimary,
-                    unfocusedBorderColor = ZincBorder,
-                    focusedTextColor = BoneWhite,
-                    unfocusedTextColor = BoneWhite,
-                    focusedLabelColor = CrimsonPrimary,
-                    unfocusedLabelColor = AshGray,
-                    cursorColor = CrimsonPrimary
-                )
-            )
-            Button(
-                onClick = {
-                    onSendRequest(friendCode)
-                    friendCode = ""
-                },
-                enabled = friendCode.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-            ) {
-                Text("ADD")
-            }
-        }
-
-        Text(
-            "REQUESTS (${requests.size})",
-            style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
-        )
-        if (requests.isEmpty()) {
-            Text(
-                "No pending friend requests.",
-                style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
-            )
-        }
-        requests.forEach { request ->
+        // Unique Friend Code card with Copy button
+        item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(CryptSurface)
-                    .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
-                    .padding(10.dp),
+                    .border(1.dp, CoinGold.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(request.senderName, color = BoneWhite, fontWeight = FontWeight.SemiBold)
-                    Text(request.senderCode, color = CoinGold, fontSize = 12.sp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "YOUR UNIQUE FRIEND CODE",
+                        style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+                    )
+                    Text(
+                        text = ownFriendCode.ifBlank { "Generating code..." },
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            color = CoinGold,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.5.sp
+                        )
+                    )
+                    Text(
+                        if (copiedBanner) "Copied to clipboard!" else "Share this code so friends can add you.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = if (copiedBanner) SuccessEmerald else AshGray
+                        )
+                    )
                 }
-                Button(
-                    onClick = { onRespond(request.id, true) },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                IconButton(
+                    onClick = {
+                        if (ownFriendCode.isNotBlank()) {
+                            clipboard.setText(AnnotatedString(ownFriendCode))
+                            copiedBanner = true
+                        }
+                    },
+                    enabled = ownFriendCode.isNotBlank(),
+                    modifier = Modifier.testTag("copy_friend_code_button")
                 ) {
-                    Text("ACCEPT", fontSize = 10.sp)
-                }
-                OutlinedButton(
-                    onClick = { onRespond(request.id, false) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("DECLINE", fontSize = 10.sp)
+                    Icon(
+                        imageVector = if (copiedBanner) Icons.Default.CheckCircle else Icons.Default.ContentCopy,
+                        contentDescription = "Copy friend code",
+                        tint = if (copiedBanner) SuccessEmerald else CoinGold,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
 
-        Text(
-            "YOUR FRIENDS (${activeFriends.size})",
-            style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
-        )
-        if (activeFriends.isEmpty()) {
-            Text(
-                "No accepted friends yet.",
-                style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
-            )
-        }
-        activeFriends.forEach { friend ->
+        // 5-Friend Milestone Reward card (+1,000 Coins)
+        item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CryptSurface)
-                    .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF2B2112), CryptSurface)
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (canClaimMilestone) CoinGold else CoinGold.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(friend.name, color = BoneWhite, fontWeight = FontWeight.SemiBold)
-                        Text(friend.friendCode, color = CoinGold, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { onBlock(friend.id) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text("BLOCK", color = WarningAmber, fontSize = 10.sp)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onOpenChat(friend) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(
-                            imageVector = Icons.Default.ChatBubbleOutline,
-                            contentDescription = "Chat",
-                            modifier = Modifier.size(14.dp)
+                            imageVector = if (friendMilestoneClaimed) Icons.Default.CheckCircle else Icons.Default.CardGiftcard,
+                            contentDescription = null,
+                            tint = if (friendMilestoneClaimed) SuccessEmerald else CoinGold,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("CHAT", fontSize = 11.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { onTradeWithFriend(friend) },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = "Trade",
-                            tint = CoinGold,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("TRADE", color = CoinGold, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-    }
-
-    if (activeChatFriend != null) {
-        FriendChatDialog(
-            friend = activeChatFriend,
-            messages = friendMessages,
-            onSendMessage = onSendMessage,
-            onDismiss = onCloseChat
-        )
-    }
-}
-
-@Composable
-private fun FriendChatDialog(
-    friend: FriendProfile,
-    messages: List<FriendChatMessage>,
-    onSendMessage: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var draft by remember { mutableStateOf("") }
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(min = 360.dp, max = 560.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Obsidian)
-                .border(1.dp, ZincBorder, RoundedCornerShape(16.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(friend.name, style = MaterialTheme.typography.titleMedium.copy(color = BoneWhite))
-                    Text(friend.friendCode, color = CoinGold, fontSize = 11.sp)
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close chat", tint = AshGray)
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CryptSurface)
-                    .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
-                    .padding(10.dp)
-            ) {
-                if (messages.isEmpty()) {
-                    Text(
-                        "No messages yet. Say hello to ${friend.name}!",
-                        color = AshGray,
-                        fontSize = 13.sp,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(messages, key = { it.id }) { msg ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = if (msg.isMine) Arrangement.End else Arrangement.Start
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .widthIn(max = 260.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (msg.isMine) CrimsonPrimary.copy(alpha = 0.85f) else Color(0xFF27272A))
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    if (!msg.isMine) {
-                                        Text(
-                                            msg.senderName,
-                                            color = CoinGold,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                    }
-                                    Text(msg.text, color = BoneWhite, fontSize = 13.sp)
-                                }
-                            }
+                        Column {
+                            Text(
+                                "Friend Milestone Reward",
+                                style = MaterialTheme.typography.titleMedium.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                "Add $target friends to earn ${formatCount(rewardCoins)} Coins",
+                                style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                            )
                         }
                     }
+                    Text(
+                        "${activeFriends.size.coerceAtMost(target)} / $target",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = if (friendMilestoneClaimed) SuccessEmerald else CoinGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = if (friendMilestoneClaimed) SuccessEmerald else CoinGold,
+                    trackColor = Obsidian
+                )
+
+                when {
+                    friendMilestoneClaimed -> {
+                        Text(
+                            "Reward claimed: +${formatCount(rewardCoins)} Coins added to your account.",
+                            style = MaterialTheme.typography.bodySmall.copy(color = SuccessEmerald, fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                    canClaimMilestone -> {
+                        Button(
+                            onClick = onClaimMilestone,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("claim_friend_milestone_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CoinGold, contentColor = Obsidian)
+                        ) {
+                            Text(
+                                "CLAIM +${formatCount(rewardCoins)} COINS",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                    else -> {
+                        val left = (target - activeFriends.size).coerceAtLeast(1)
+                        Text(
+                            "Add $left more friend${if (left == 1) "" else "s"} to unlock +${formatCount(rewardCoins)} Coins.",
+                            style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                        )
+                    }
                 }
             }
+        }
 
+        // Add Friend by Code
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = { if (it.length <= 500) draft = it },
-                    placeholder = { Text("Message ${friend.name}...", color = AshGray, fontSize = 13.sp) },
+                    value = friendCode,
+                    onValueChange = { friendCode = it.uppercase() },
+                    label = { Text("Enter friend code") },
+                    placeholder = { Text("CRYPT-XXXXXX") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("friend_code_input"),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CrimsonPrimary,
                         unfocusedBorderColor = ZincBorder,
                         focusedTextColor = BoneWhite,
                         unfocusedTextColor = BoneWhite,
+                        focusedLabelColor = CrimsonPrimary,
+                        unfocusedLabelColor = AshGray,
                         cursorColor = CrimsonPrimary
                     )
                 )
-                IconButton(
+                Button(
                     onClick = {
-                        val toSend = draft.trim()
-                        if (toSend.isNotEmpty()) {
-                            onSendMessage(toSend)
-                            draft = ""
-                        }
+                        onSendRequest(friendCode.trim())
+                        friendCode = ""
                     },
-                    enabled = draft.isNotBlank()
+                    enabled = friendCode.isNotBlank(),
+                    modifier = Modifier
+                        .height(54.dp)
+                        .testTag("add_friend_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send message",
-                        tint = if (draft.isNotBlank()) CrimsonPrimary else AshGray
+                    Text("ADD", color = BoneWhite)
+                }
+            }
+        }
+
+        // Pending Requests
+        item {
+            Text(
+                "REQUESTS (${requests.size})",
+                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+            )
+        }
+
+        if (requests.isEmpty()) {
+            item {
+                Text(
+                    "No pending friend requests.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                )
+            }
+        } else {
+            items(requests, key = { it.id }) { request ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CryptSurface)
+                        .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(request.senderName, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
+                        Text(request.senderCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                    }
+                    Button(
+                        onClick = { onRespond(request.id, true) },
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                    ) {
+                        Text("ACCEPT", fontSize = 11.sp, color = BoneWhite)
+                    }
+                    OutlinedButton(
+                        onClick = { onRespond(request.id, false) },
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text("DECLINE", fontSize = 11.sp, color = BoneWhite)
+                    }
+                }
+            }
+        }
+
+        // Accepted Friends
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "YOUR FRIENDS (${activeFriends.size})",
+                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+            )
+        }
+
+        if (activeFriends.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CryptSurface)
+                        .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.People, contentDescription = null, tint = AshGray, modifier = Modifier.size(30.dp))
+                    Text(
+                        "No accepted friends yet",
+                        style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
                     )
+                    Text(
+                        "Share your code above or enter a friend's code to unlock trading and earn ${formatCount(rewardCoins)} bonus Coins at $target friends.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                    )
+                }
+            }
+        } else {
+            items(activeFriends, key = { it.id }) { friend ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CryptSurface)
+                        .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(friend.name, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite))
+                        Text(friend.friendCode, style = MaterialTheme.typography.bodySmall.copy(color = CoinGold))
+                    }
+                    OutlinedButton(
+                        onClick = onOpenTradeTab,
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoinGold)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("TRADE", color = CoinGold, fontSize = 10.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onBlock(friend.id) },
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Text("BLOCK", color = WarningAmber, fontSize = 10.sp)
+                    }
                 }
             }
         }

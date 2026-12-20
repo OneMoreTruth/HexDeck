@@ -40,8 +40,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.parseColor("#09090B")),
-            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#111115"))
+            statusBarStyle = SystemBarStyle.dark(Color.parseColor("#101010")),
+            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#181818"))
         )
         FreePackNotificationHelper.ensureChannels(this)
         HexDeckAudioManager.init(this)

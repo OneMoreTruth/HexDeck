@@ -24,95 +24,103 @@ val InterFontFamily = FontFamily(
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = 1.2.sp,
-        color = BoneWhite
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = 1.0.sp,
+        color = TextPrimary
     ),
     displayMedium = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = 0.8.sp,
-        color = BoneWhite
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = 0.7.sp,
+        color = TextPrimary
     ),
     headlineMedium = TextStyle(
         fontFamily = CinzelFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.6.sp,
-        color = BoneWhite
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.5.sp,
+        color = TextPrimary
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.2.sp,
+        color = TextPrimary
     ),
     titleLarge = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.4.sp,
-        color = BoneWhite
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.5.sp,
+        color = TextPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-        color = BoneWhite
+        letterSpacing = 0.05.sp,
+        color = TextPrimary
     ),
     titleSmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.15.sp,
-        color = BoneWhite
+        letterSpacing = 0.1.sp,
+        color = TextPrimary
     ),
     bodyLarge = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        color = BoneWhite
+        color = TextPrimary
     ),
     bodyMedium = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.sp,
-        color = AshGray
+        lineHeight = 19.sp,
+        color = TextSecondary
     ),
     bodySmall = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        color = AshGray
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp,
+        color = TextSecondary
     ),
     labelLarge = TextStyle(
-        fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.5.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.9.sp,
-        color = BoneWhite
+        letterSpacing = 0.7.sp,
+        color = TextPrimary
     ),
     labelMedium = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.5.sp,
-        color = BoneWhite
+        letterSpacing = 0.35.sp,
+        color = TextPrimary
     ),
     labelSmall = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 10.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.6.sp,
-        color = AshGray
+        lineHeight = 13.sp,
+        letterSpacing = 0.55.sp,
+        color = TextSecondary
     )
 )

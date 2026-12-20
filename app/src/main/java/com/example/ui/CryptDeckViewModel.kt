@@ -12,20 +12,20 @@ import com.example.model.BinderOwnershipFilter
 import com.example.model.BotDifficulty
 import com.example.model.BottomTab
 import com.example.model.HorrorCard
-import com.example.model.FriendChatMessage
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
+import com.example.model.MarketSubTab
 import com.example.model.TradeHistoryEntry
 import com.example.model.PackTier
 import com.example.model.PlayerProfile
 import com.example.model.PulledCard
 import com.example.model.Rarity
+import com.example.model.TRADE_REQUEST_NO_OFFER
 import com.example.model.TradeListing
 import com.example.service.GameService
 import com.example.service.buildPvpSummary
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,8 +35,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -132,21 +130,6 @@ class CryptDeckViewModel(
         .unwrapFirestoreErrors("trade history")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val _activeChatFriend = MutableStateFlow<FriendProfile?>(null)
-    val activeChatFriend: StateFlow<FriendProfile?> = _activeChatFriend.asStateFlow()
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val friendMessages: StateFlow<List<FriendChatMessage>> = _activeChatFriend
-        .flatMapLatest { friend ->
-            val fId = friend?.friendshipId.orEmpty()
-            if (fId.isBlank() || friend?.status != "ACTIVE") {
-                flowOf(emptyList())
-            } else {
-                gameService.observeFriendMessages(fId).unwrapFirestoreErrors("friend chat")
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
-
     // Session-scoped pull history. It starts empty for every signed-in UID and is only
     // populated when this account actually opens a pack; the UI must never use the
     // global catalog as a fake recent-pulls source.
@@ -161,8 +144,14 @@ class CryptDeckViewModel(
             initialValue = emptyList()
         )
 
-    private val _currentTab = MutableStateFlow(BottomTab.PACK)
+    private val _currentTab = MutableStateFlow(BottomTab.HOME)
     val currentTab: StateFlow<BottomTab> = _currentTab.asStateFlow()
+
+    private val _marketSubTab = MutableStateFlow(MarketSubTab.PACKS)
+    val marketSubTab: StateFlow<MarketSubTab> = _marketSubTab.asStateFlow()
+
+    private val _preselectedWantedCardId = MutableStateFlow<String?>(null)
+    val preselectedWantedCardId: StateFlow<String?> = _preselectedWantedCardId.asStateFlow()
 
     private val _packStage = MutableStateFlow<PackStage>(PackStage.Idle)
     val packStage: StateFlow<PackStage> = _packStage.asStateFlow()
@@ -196,15 +185,7 @@ class CryptDeckViewModel(
 
     init {
         viewModelScope.launch {
-            gameService.ensureInitialized()
-                .onSuccess {
-                    gameService.settleCompletedSellerTrades().onSuccess { count ->
-                        if (count > 0) {
-                            _messages.tryEmit("Settled $count completed friend trade(s)!")
-                        }
-                    }
-                }
-                .onFailure { err ->
+            gameService.ensureInitialized().onFailure { err ->
                 val firestoreError = generateSequence(err) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
@@ -222,6 +203,25 @@ class CryptDeckViewModel(
 
     fun selectTab(tab: BottomTab) {
         _currentTab.value = tab
+    }
+
+    fun selectMarketSubTab(subTab: MarketSubTab) {
+        _marketSubTab.value = subTab
+    }
+
+    fun openMarketTrades() {
+        _marketSubTab.value = MarketSubTab.TRADES
+        _currentTab.value = BottomTab.MARKET
+    }
+
+    fun requestTradeForCard(cardId: String) {
+        _preselectedWantedCardId.value = cardId
+        _marketSubTab.value = MarketSubTab.TRADES
+        _currentTab.value = BottomTab.MARKET
+    }
+
+    fun clearPreselectedWantedCard() {
+        _preselectedWantedCardId.value = null
     }
 
     fun selectPackTier(tier: PackTier) {
@@ -243,7 +243,7 @@ class CryptDeckViewModel(
                 .onSuccess { pulls ->
                     _recentPullCardIds.value = (pulls.map { it.card.id } + _recentPullCardIds.value)
                         .distinct()
-                        .take(3)
+                        .take(12)
                     _selectedPackTier.value = if (useFreePack || useTimedFreePack) PackTier.STANDARD else tier
                     _packStage.value = PackStage.SealedReady(
                         tier = tier,
@@ -251,7 +251,7 @@ class CryptDeckViewModel(
                         isFreePack = useFreePack,
                         isTimedFreePack = useTimedFreePack
                     )
-                    _currentTab.value = BottomTab.PACK
+                    _currentTab.value = BottomTab.HOME
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Unable to open pack.")
@@ -541,10 +541,11 @@ class CryptDeckViewModel(
         viewModelScope.launch {
             gameService.createTradeListing(offeredCardId, wantedCardId, wantedCoins, targetFriendCode)
                 .onSuccess {
-                    val label = if (!targetFriendCode.isNullOrBlank()) {
-                        "Direct trade sent to ${targetFriendCode.uppercase()}"
-                    } else {
-                        "Listing posted to Marketplace"
+                    val isRequest = offeredCardId == TRADE_REQUEST_NO_OFFER
+                    val label = when {
+                        isRequest && !targetFriendCode.isNullOrBlank() -> "Card request sent to ${targetFriendCode.uppercase()}"
+                        !targetFriendCode.isNullOrBlank() -> "Direct trade sent to ${targetFriendCode.uppercase()}"
+                        else -> "Listing posted to Marketplace"
                     }
                     _messages.tryEmit(label)
                     onSuccess()
@@ -559,7 +560,7 @@ class CryptDeckViewModel(
         viewModelScope.launch {
             gameService.cancelTradeListing(listingId)
                 .onSuccess {
-                    _messages.tryEmit("Trade cancelled. Card returned to Binder.")
+                    _messages.tryEmit("Trade cancelled.")
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Unable to cancel trade.")
@@ -571,8 +572,13 @@ class CryptDeckViewModel(
         viewModelScope.launch {
             gameService.acceptTrade(listingId)
                 .onSuccess { listing ->
-                    val name = catalog.value.firstOrNull { it.id == listing.offeredCardId }?.name ?: "card"
-                    _messages.tryEmit("Trade complete! Received $name.")
+                    if (listing.isCardRequest) {
+                        val wantedName = catalog.value.firstOrNull { it.id == listing.wantedCardId }?.name ?: "card"
+                        _messages.tryEmit("Sent $wantedName to ${listing.sellerName}!")
+                    } else {
+                        val name = catalog.value.firstOrNull { it.id == listing.offeredCardId }?.name ?: "card"
+                        _messages.tryEmit("Trade complete! Received $name.")
+                    }
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Trade failed.")
@@ -599,34 +605,30 @@ class CryptDeckViewModel(
     fun blockFriend(friendId: String) {
         viewModelScope.launch {
             gameService.blockFriend(friendId)
-                .onSuccess {
-                    if (_activeChatFriend.value?.id == friendId) {
-                        _activeChatFriend.value = null
-                    }
-                    _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.")
-                }
+                .onSuccess { _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.") }
                 .onFailure { _messages.tryEmit(it.message ?: "Could not block friend.") }
         }
     }
 
-    fun openFriendChat(friend: FriendProfile) {
-        _activeChatFriend.value = friend
-    }
-
-    fun closeFriendChat() {
-        _activeChatFriend.value = null
-    }
-
-    fun sendFriendMessage(text: String) {
-        val friendshipId = _activeChatFriend.value?.friendshipId.orEmpty()
-        if (friendshipId.isBlank()) return
+    fun claimFriendMilestoneReward() {
         viewModelScope.launch {
-            gameService.sendFriendMessage(friendshipId, text)
-                .onFailure { _messages.tryEmit(it.message ?: "Could not send message.") }
+            gameService.claimFriendMilestoneReward()
+                .onSuccess { coins ->
+                    _messages.tryEmit("5-Friend Milestone unlocked! +${coins} Coins")
+                }
+                .onFailure { _messages.tryEmit(it.message ?: "Unable to claim milestone reward.") }
         }
     }
 
-    fun notifyMessage(message: String) {
-        _messages.tryEmit(message)
+    fun bulkBurnDuplicates(cardIds: Set<String>) {
+        viewModelScope.launch {
+            gameService.bulkSacrificeDuplicates(cardIds, catalog.value)
+                .onSuccess { summary ->
+                    _messages.tryEmit(
+                        "Burned ${summary.cardsBurned} duplicate${if (summary.cardsBurned == 1) "" else "s"} for +${summary.shardsEarned} Soul Shards"
+                    )
+                }
+                .onFailure { _messages.tryEmit(it.message ?: "Could not bulk burn duplicates.") }
+        }
     }
 }

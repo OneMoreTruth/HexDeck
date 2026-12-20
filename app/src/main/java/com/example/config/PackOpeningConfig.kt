@@ -55,20 +55,20 @@ fun getRarityLightLeakSpec(rarity: Rarity): RarityLightLeakSpec = when (rarity) 
     )
     Rarity.UNCOMMON -> RarityLightLeakSpec(
         primaryColor = RarityUncommonColor,
-        secondaryColor = Color(0xFF34D399),
-        coreColor = Color(0xFFECFDF5),
+        secondaryColor = Color(0xFFC4825E),
+        coreColor = Color(0xFFF5EAE3),
         shouldShake = false
     )
     Rarity.RARE -> RarityLightLeakSpec(
         primaryColor = RarityRareColor,
-        secondaryColor = Color(0xFFEF4444),
-        coreColor = Color(0xFFFEE2E2),
+        secondaryColor = Color(0xFF7AA88D),
+        coreColor = Color(0xFFEAF3EE),
         shouldShake = false
     )
     Rarity.ULTRA_RARE -> RarityLightLeakSpec(
         primaryColor = RarityUltraRareColor,
-        secondaryColor = Color(0xFFC084FC),
-        coreColor = Color(0xFFF3E8FF),
+        secondaryColor = Color(0xFFA67FB0),
+        coreColor = Color(0xFFF2ECF4),
         shouldShake = true
     )
     Rarity.LEGENDARY -> RarityLightLeakSpec(

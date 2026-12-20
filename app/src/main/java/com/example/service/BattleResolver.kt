@@ -1,6 +1,7 @@
 package com.example.service
 
 import com.example.config.AppConfig
+import com.example.data.CardRoster
 import com.example.model.BattleMatch
 import com.example.model.BattleRoundResult
 import com.example.model.BattleSummary
@@ -89,8 +90,8 @@ fun buildPvpSummary(
     catalog: List<HorrorCard>
 ): BattleSummary {
     val byId = catalog.associateBy { it.id }
-    val hostCards = match.hostDeck.mapNotNull { byId[it] }
-    val guestCards = match.guestDeck.orEmpty().mapNotNull { byId[it] }
+    val hostCards = match.hostDeck.mapNotNull { byId[it] ?: CardRoster.getById(it, catalog) }
+    val guestCards = match.guestDeck.orEmpty().mapNotNull { byId[it] ?: CardRoster.getById(it, catalog) }
     val categories = match.categories.mapNotNull { raw ->
         StatCategory.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
     }

@@ -22,6 +22,10 @@ object AppConfig {
     const val DAILY_LOGIN_REWARD_COINS = 300
     const val DAILY_LOGIN_COOLDOWN_MS = 24L * 60L * 60L * 1000L
 
+    // Friends milestone reward
+    const val FRIEND_MILESTONE_TARGET = 5
+    const val FRIEND_MILESTONE_REWARD_COINS = 1000
+
     // High-stakes pack pricing & sizes
     const val STANDARD_PACK_COST = 1000
     const val STANDARD_PACK_SIZE = 5

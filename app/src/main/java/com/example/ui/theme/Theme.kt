@@ -7,34 +7,34 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val CryptDarkColorScheme = darkColorScheme(
-    primary = CrimsonPrimary,
-    onPrimary = BoneWhite,
-    primaryContainer = CrimsonContainer,
-    onPrimaryContainer = BoneWhite,
-    secondary = RarityLegendaryGold,
-    onSecondary = Obsidian,
-    secondaryContainer = CryptSurfaceHigh,
-    onSecondaryContainer = CoinGold,
+private val HexDeckDarkColorScheme = darkColorScheme(
+    primary = AntiqueBronze,
+    onPrimary = HexBackground,
+    primaryContainer = BurgundyContainer,
+    onPrimaryContainer = TextPrimary,
+    secondary = AgedBrass,
+    onSecondary = HexBackground,
+    secondaryContainer = HexSurfaceHigh,
+    onSecondaryContainer = MutedParchment,
     tertiary = RarityUltraRareColor,
-    onTertiary = BoneWhite,
-    background = Obsidian,
-    onBackground = BoneWhite,
-    surface = CryptSurface,
-    onSurface = BoneWhite,
-    surfaceVariant = CryptSurfaceHigh,
-    onSurfaceVariant = AshGray,
-    outline = ZincBorder,
-    outlineVariant = DeepCrimson,
-    error = BloodGlow,
-    onError = BoneWhite
+    onTertiary = TextPrimary,
+    background = HexBackground,
+    onBackground = TextPrimary,
+    surface = HexSurface,
+    onSurface = TextPrimary,
+    surfaceVariant = HexCharcoal,
+    onSurfaceVariant = TextSecondary,
+    outline = HexBorder,
+    outlineVariant = DeepBurgundy,
+    error = StatusDanger,
+    onError = TextPrimary
 )
 
-private val CryptShapes = Shapes(
+private val HexDeckShapes = Shapes(
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp)
 )
 
 @Composable
@@ -42,9 +42,9 @@ fun CryptDeckTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = CryptDarkColorScheme,
+        colorScheme = HexDeckDarkColorScheme,
         typography = Typography,
-        shapes = CryptShapes,
+        shapes = HexDeckShapes,
         content = content
     )
 }

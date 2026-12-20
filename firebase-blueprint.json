@@ -37,9 +37,11 @@
       "type": "object",
       "properties": {
         "slug": { "type": "string" },
+        "cardNumber": { "type": "integer", "description": "Authoritative roster card number (1-130)." },
         "name": { "type": "string" },
         "rarity": { "type": "string", "enum": ["common", "uncommon", "rare", "ultra_rare", "legendary"] },
         "category": { "type": "string", "enum": ["public_domain", "folklore", "original"] },
+        "pullWeight": { "type": "number", "description": "Base rarity pull weight." },
         "imageUrl": { "type": "string" },
         "lore": { "type": "string" },
         "stats": {

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="obsidian">#FF09090B</color>
-    <color name="crimson">#FFDC2626</color>
-    <color name="deep_crimson">#FF991B1B</color>
-    <color name="bone_white">#FFF4F4F5</color>
+    <color name="obsidian">#FF101010</color>
+    <color name="crimson">#FF5C2028</color>
+    <color name="deep_crimson">#FF3E151B</color>
+    <color name="bone_white">#FFF2EEE7</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

@@ -24,10 +24,10 @@ enum class Rarity(
     val secondaryColor: Color,
     val shortCode: String
 ) {
-    COMMON("common", "Common", 1, RarityCommonColor, Color(0xFF52525B), "C"),
-    UNCOMMON("uncommon", "Uncommon", 2, RarityUncommonColor, Color(0xFF065F46), "U"),
-    RARE("rare", "Rare", 3, RarityRareColor, Color(0xFF7F1D1D), "R"),
-    ULTRA_RARE("ultra_rare", "Ultra Rare", 4, RarityUltraRareColor, Color(0xFF6B21A8), "UR"),
+    COMMON("common", "Common", 1, RarityCommonColor, Color(0xFF505459), "C"),
+    UNCOMMON("uncommon", "Uncommon", 2, RarityUncommonColor, Color(0xFF6E3E26), "U"),
+    RARE("rare", "Rare", 3, RarityRareColor, Color(0xFF30523F), "R"),
+    ULTRA_RARE("ultra_rare", "Ultra Rare", 4, RarityUltraRareColor, Color(0xFF4F3058), "UR"),
     LEGENDARY("legendary", "Legendary", 5, RarityLegendaryGold, RarityLegendaryBlood, "L");
 
     val dropRatePercent: Double get() = AppConfig.RARITY_DROP_RATES[this] ?: 0.0
@@ -94,6 +94,7 @@ data class FirestoreCardDoc(
     val category: String = "original",
     val imageUrl: String = "",
     val lore: String = "",
+    val cardNumber: Long = 0L,
     val stats: Map<String, Long>? = null,
     val power: Long = 0L,
     val health: Long = 0L,
@@ -113,6 +114,7 @@ data class FirestoreCardDoc(
         return HorrorCard(
             id = resolvedSlug,
             slug = resolvedSlug,
+            cardNumber = cardNumber.toInt().coerceAtLeast(0),
             name = name.ifBlank { resolvedSlug },
             rarity = Rarity.fromRaw(rarity),
             category = CardCategory.fromRaw(category),
@@ -137,6 +139,7 @@ data class FirestoreUserDoc(
     val packsOpened: Long = 0L,
     val freePacks: Long? = null,
     val lastTimedPackClaimAt: Timestamp? = null,
+    val friendMilestoneClaimed: Boolean? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -300,6 +303,8 @@ enum class BotDifficulty(
 data class HorrorCard(
     val id: String,
     val slug: String = id,
+    /** Authoritative roster card number (1..130). */
+    val cardNumber: Int = 0,
     val name: String,
     val rarity: Rarity,
     val category: CardCategory,
@@ -355,7 +360,7 @@ enum class PackTier(
         poolFocus = "Full catalog",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Uses base rarity weights. Duplicate burns yield Soul Shards.",
-        accentColor = Color(0xFFE4E4E7),
+        accentColor = Color(0xFFA6A19A),
         guaranteedRarePlus = false,
         artResId = R.drawable.pack_standard_crypt
     ),
@@ -370,7 +375,7 @@ enum class PackTier(
         poolFocus = "Duelist archetypes",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Base rarity weights; higher appearance weight for combat/speed cards.",
-        accentColor = Color(0xFF38BDF8),
+        accentColor = Color(0xFF6D8394),
         artResId = R.drawable.pack_graveyard_shift
     ),
     FOUND_FOOTAGE(
@@ -384,7 +389,7 @@ enum class PackTier(
         poolFocus = "Original & modern horror",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Base rarity weights; 3.5× appearance weight for original category cards.",
-        accentColor = Color(0xFF10B981),
+        accentColor = Color(0xFF4E8264),
         artResId = R.drawable.pack_found_footage
     ),
     OLD_WORLD_FOLIO(
@@ -398,7 +403,7 @@ enum class PackTier(
         poolFocus = "Public domain & folklore",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Base rarity weights; 3.5× appearance weight for public domain & folklore cards.",
-        accentColor = Color(0xFFF59E0B),
+        accentColor = Color(0xFFA86442),
         artResId = R.drawable.pack_old_world_folio
     ),
     BLOOD_MOON(
@@ -412,7 +417,7 @@ enum class PackTier(
         poolFocus = "Full catalog (weighted up)",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Slots 1–4 use base odds. Final slot rolls Rare+, normalized from Rare/Ultra Rare/Legendary.",
-        accentColor = Color(0xFFDC2626),
+        accentColor = Color(0xFF8C3540),
         guaranteedRarePlus = true,
         artResId = R.drawable.pack_blood_moon
     ),
@@ -427,7 +432,7 @@ enum class PackTier(
         poolFocus = "High-rarity chase",
         currency = PackCurrency.SHARDS,
         oddsDisclosure = "Reduced 3-card count with elevated Ultra Rare (18%) and Legendary (6%) rates. Gem option coming soon.",
-        accentColor = Color(0xFF9333EA),
+        accentColor = Color(0xFF7C5187),
         gemCost = AppConfig.BONE_BRASS_RELIQUARY_GEM_COST,
         artResId = R.drawable.pack_bone_brass_reliquary
     ),
@@ -442,7 +447,7 @@ enum class PackTier(
         poolFocus = "Collector & trade",
         currency = PackCurrency.GEMS,
         oddsDisclosure = "3-card bundle with elevated odds & +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} Shards per duplicate. Gems & pricing TBD (coming soon).",
-        accentColor = Color(0xFFFBBF24),
+        accentColor = Color(0xFFB08B58),
         gemCost = AppConfig.CURSED_FOIL_BUNDLE_GEM_COST,
         artResId = R.drawable.pack_cursed_foil_bundle
     );
@@ -474,7 +479,8 @@ data class PlayerProfile(
     val losses: Int = 0,
     val packsOpened: Int = 0,
     val freePacks: Int = AppConfig.STARTING_FREE_PACKS,
-    val lastTimedPackClaimAtMs: Long? = null
+    val lastTimedPackClaimAtMs: Long? = null,
+    val friendMilestoneClaimed: Boolean = false
 ) {
     /** Epoch ms when the next 4-hour timed free pack becomes claimable (null = ready now). */
     val nextTimedFreePackAtMs: Long?
@@ -497,6 +503,8 @@ fun formatPackCountdown(remainingMs: Long): String {
     return String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
 }
 
+const val TRADE_REQUEST_NO_OFFER = "request_only"
+
 data class TradeListing(
     val id: String,
     val sellerId: String,
@@ -510,7 +518,9 @@ data class TradeListing(
     val status: String,
     val createdAt: Long,
     val expiresAt: Long = 0L
-)
+) {
+    val isCardRequest: Boolean get() = offeredCardId == TRADE_REQUEST_NO_OFFER
+}
 
 data class FriendRequest(
     val id: String,
@@ -551,6 +561,13 @@ data class TradeHistoryEntry(
     val wantedCoins: Int?,
     val outcome: String,
     val createdAt: Long
+) {
+    val isCardRequest: Boolean get() = offeredCardId == TRADE_REQUEST_NO_OFFER
+}
+
+data class BulkBurnSummary(
+    val cardsBurned: Int,
+    val shardsEarned: Int
 )
 
 enum class RoundOutcome {
@@ -580,12 +597,23 @@ data class BattleSummary(
 )
 
 enum class BottomTab(val label: String) {
-    PACK("Pack"),
+    HOME("Home"),
+    COLLECTION("Collection"),
     MARKET("Market"),
-    BINDER("Binder"),
-    BATTLE("Battle"),
-    TRADE("Trade"),
-    FRIENDS("Friends")
+    BATTLES("Battles"),
+    PROFILE("Profile")
+}
+
+enum class MarketSubTab(val label: String) {
+    PACKS("Packs"),
+    TRADES("Trades")
+}
+
+enum class BinderSortOption(val label: String) {
+    NUMBER("Number"),
+    RARITY("Rarity"),
+    POWER("Power"),
+    NAME("Name")
 }
 
 enum class BinderOwnershipFilter(val label: String) {

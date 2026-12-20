@@ -147,7 +147,6 @@ fun PackScreen(
                 is PackStage.Idle -> PackVaultView(
                     player = player,
                     catalogCount = catalog.size,
-                    recentPulls = recentPulls,
                     selectedTier = selectedTier,
                     notificationsEnabled = notificationsEnabled,
                     onToggleNotifications = onToggleNotifications,
@@ -233,173 +232,6 @@ fun PackScreen(
     }
     if (showGemsComingSoon) {
         GemsComingSoonDialog(onDismiss = { showGemsComingSoon = false })
-    }
-}
-
-@Composable
-private fun FeaturedCryptHero(
-    tier: PackTier,
-    player: PlayerProfile,
-    catalogCount: Int,
-    onOpenPack: () -> Unit
-) {
-    val balance = when {
-        tier.isGemsOnly -> player.gems
-        tier.usesShards -> player.shards
-        else -> player.coins
-    }
-    val canOpen = catalogCount > 0 && (tier.isGemsOnly || balance >= tier.cost)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF261014), Color(0xFF15151B), Color(0xFF20170D))
-                )
-            )
-            .border(1.dp, tier.accentColor.copy(alpha = 0.72f), RoundedCornerShape(22.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Image(
-            painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
-            contentDescription = tier.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(128.dp)
-                .aspectRatio(0.67f)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, tier.accentColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Text(
-                "FEATURED PACK",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = tier.accentColor,
-                    letterSpacing = 1.4.sp
-                )
-            )
-            Text(
-                tier.title.uppercase(),
-                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.8.sp)
-            )
-            Text(
-                tier.tagline,
-                style = MaterialTheme.typography.bodySmall.copy(color = AshGray),
-                maxLines = 2
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PackMetaBadge("CARDS", tier.cardCount.toString(), BoneWhite, Modifier.weight(1f))
-                PackMetaBadge("ODDS", tier.guaranteeText, tier.accentColor, Modifier.weight(1.35f))
-            }
-            Button(
-                onClick = onOpenPack,
-                enabled = canOpen,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CoinGold,
-                    contentColor = Obsidian,
-                    disabledContainerColor = ZincBorder,
-                    disabledContentColor = AshGray
-                )
-            ) {
-                Text(
-                    if (canOpen) "OPEN PACK" else "NEED ${tier.cost} ${tier.currency.label.uppercase()}",
-                    style = MaterialTheme.typography.labelLarge.copy(color = if (canOpen) Obsidian else AshGray)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentPullsStrip(cards: List<HorrorCard>) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "RECENT PULLS",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = BoneWhite,
-                    letterSpacing = 1.5.sp,
-                    fontSize = 12.sp
-                )
-            )
-            Text(
-                "CATALOG",
-                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        if (cards.isEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CryptSurface)
-                    .border(1.dp, ZincBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Style, contentDescription = null, tint = AshGray, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    "No pulls yet. Open your first pack to start your collection.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
-                )
-            }
-        } else {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(cards, key = { it.id }) { card ->
-                    Column(
-                        modifier = Modifier
-                            .width(112.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CryptSurface)
-                            .border(1.dp, card.rarity.color.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                            .padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        card.artResId?.let { artId ->
-                            Image(
-                                painter = painterResource(id = artId),
-                                contentDescription = card.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(0.67f)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            card.name,
-                            style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, fontSize = 9.sp),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            card.rarity.displayName.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(color = card.rarity.color, fontSize = 8.sp)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -518,7 +350,6 @@ private fun PackArtPlaceholder(
 private fun PackVaultView(
     player: PlayerProfile,
     catalogCount: Int,
-    recentPulls: List<HorrorCard>,
     selectedTier: PackTier,
     notificationsEnabled: Boolean,
     onToggleNotifications: () -> Unit,
@@ -544,9 +375,9 @@ private fun PackVaultView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("The Crypt", style = MaterialTheme.typography.displayMedium)
+                Text("Pack Vault", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    "${player.packsOpened} packs opened · build your binder",
+                    "Packs Opened: ${player.packsOpened}",
                     style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
                 )
             }
@@ -572,19 +403,6 @@ private fun PackVaultView(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-
-        FeaturedCryptHero(
-            tier = selectedTier,
-            player = player,
-            catalogCount = catalogCount,
-            onOpenPack = { onBuyPack(selectedTier, false, false) }
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        RecentPullsStrip(cards = recentPulls)
-
-        Spacer(modifier = Modifier.height(16.dp))
 
         // Daily Login Tribute (+300 Coins, supports 1-2 Standard Crypt Packs/day with active play)
         Row(
@@ -966,7 +784,7 @@ private fun PackVaultView(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = when {
                         selectedTier.isGemsOnly -> Color(0xFF27272A)
-                        selectedTier.usesShards -> Color(0xFF9333EA)
+                        selectedTier.usesShards -> Color(0xFF7C5187)
                         else -> CrimsonPrimary
                     },
                     contentColor = if (selectedTier.isGemsOnly) CoinGold else BoneWhite,
@@ -1381,7 +1199,7 @@ private fun PackRevealGridView(
                     modifier = Modifier.weight(1.3f).height(50.dp).testTag("open_another_button"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (tier.usesShards && !isFreePack && !isTimedFreePack) Color(0xFF9333EA) else CrimsonPrimary,
+                        containerColor = if (tier.usesShards && !isFreePack && !isTimedFreePack) Color(0xFF7C5187) else CrimsonPrimary,
                         disabledContainerColor = Color(0xFF27272A)
                     )
                 ) {
@@ -1430,7 +1248,7 @@ private fun DropOddsDialog(onDismiss: () -> Unit) {
                             Column {
                                 Text(rarity.displayName, style = MaterialTheme.typography.titleSmall.copy(color = rarity.color))
                                 Text(
-                                    "Burn: ${rarity.burnValue} Shards · Craft: ${rarity.craftCost}",
+                                    "Burn: +${rarity.burnValue} Soul Shards",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp)
                                 )
                             }

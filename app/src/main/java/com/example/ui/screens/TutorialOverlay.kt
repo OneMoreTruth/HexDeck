@@ -301,7 +301,7 @@ fun TutorialOverlay(
                     Button(
                         onClick = {
                             if (isLastPage) {
-                                onFinish(BottomTab.PACK)
+                                onFinish(BottomTab.HOME)
                             } else {
                                 scope.launch { pagerState.animateScrollToPage(currentPage + 1) }
                             }
@@ -734,12 +734,12 @@ private fun TutorialBinderRarityPage() {
                     )
                 )
                 Text(
-                    text = "Burn +${selectedRarity.burnValue}  ·  Forge ${selectedRarity.craftCost}",
+                    text = "Burn +${selectedRarity.burnValue} Shards",
                     style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, fontSize = 10.sp)
                 )
             }
             Text(
-                text = "Open the Binder tab to inspect stats & lore, filter Owned or Missing cards, burn extra duplicates into Soul Shards, and forge any card you are missing.",
+                text = "Open the Binder tab to inspect stats & lore, filter Owned or Missing cards, and burn extra duplicates (individually or in bulk) into Soul Shards to buy more packs.",
                 style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
             )
         }
@@ -992,37 +992,37 @@ private fun TutorialReadyPage(onSelectTab: (BottomTab) -> Unit) {
             TutorialQuickJumpCard(
                 icon = Icons.Default.Style,
                 accent = RarityLegendaryGold,
-                title = "Pack Vault",
+                title = "Home Dashboard",
                 subtitle = "Open your ${AppConfig.STARTING_FREE_PACKS} free Standard Crypt Packs",
-                onClick = { onSelectTab(BottomTab.PACK) }
+                onClick = { onSelectTab(BottomTab.HOME) }
             )
             TutorialQuickJumpCard(
                 icon = Icons.Default.Storefront,
                 accent = CoinGold,
                 title = "Marketplace",
-                subtitle = "Browse & purchase all 7 illustrated booster packs",
+                subtitle = "Browse all 7 booster packs & friend trades",
                 onClick = { onSelectTab(BottomTab.MARKET) }
             )
             TutorialQuickJumpCard(
                 icon = Icons.Default.MenuBook,
                 accent = ShardViolet,
-                title = "Collection Binder",
-                subtitle = "Inspect art, burn duplicates & forge cards",
-                onClick = { onSelectTab(BottomTab.BINDER) }
+                title = "Collection Vault",
+                subtitle = "Inspect art & burn duplicates for Soul Shards",
+                onClick = { onSelectTab(BottomTab.COLLECTION) }
             )
             TutorialQuickJumpCard(
                 icon = Icons.Default.Shield,
                 accent = CrimsonPrimary,
-                title = "Battle Arena",
+                title = "Battles",
                 subtitle = "Duel bots, strangers, or friends for Coins",
-                onClick = { onSelectTab(BottomTab.BATTLE) }
+                onClick = { onSelectTab(BottomTab.BATTLES) }
             )
             TutorialQuickJumpCard(
                 icon = Icons.Default.SwapHoriz,
                 accent = SuccessEmerald,
-                title = "Trade Board",
-                subtitle = "Swap cards or list pulls for Coins",
-                onClick = { onSelectTab(BottomTab.TRADE) }
+                title = "Profile & Friends",
+                subtitle = "Manage your friend code, 5-friend bonus & settings",
+                onClick = { onSelectTab(BottomTab.PROFILE) }
             )
         }
     }

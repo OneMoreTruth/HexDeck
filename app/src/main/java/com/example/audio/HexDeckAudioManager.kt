@@ -25,6 +25,7 @@ object HexDeckAudioManager {
 
     private var appContext: Context? = null
     private var ambientPlayer: MediaPlayer? = null
+    private var ambientPrepared = false
     private var soundPool: SoundPool? = null
     private var loaded = false
     private var isInForeground = false
@@ -114,18 +115,63 @@ object HexDeckAudioManager {
         try {
             val existing = ambientPlayer
             if (existing == null) {
-                ambientPlayer = MediaPlayer.create(ctx, R.raw.ambient_crypt_loop)?.apply {
-                    isLooping = true
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    setVolume(AMBIENT_VOLUME, AMBIENT_VOLUME)
-                    start()
+                val player = MediaPlayer()
+                val ambientAttrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+
+                val afd = ctx.resources.openRawResourceFd(R.raw.ambient_crypt_loop)
+                if (afd == null) {
+                    player.release()
+                    Log.w(TAG, "Ambient audio resource descriptor was null")
+                    return
                 }
-            } else if (!existing.isPlaying) {
+
+                try {
+                    // Must be called in Idle/Initialized state before prepare.
+                    player.setAudioAttributes(ambientAttrs)
+                    player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    player.isLooping = true
+                    player.setVolume(AMBIENT_VOLUME, AMBIENT_VOLUME)
+                    player.setOnPreparedListener { mp ->
+                        if (ambientPlayer === mp) {
+                            ambientPrepared = true
+                            if (isInForeground && _isSoundEnabled.value) {
+                                mp.start()
+                            }
+                        }
+                    }
+                    player.setOnErrorListener { mp, what, extra ->
+                        Log.w(TAG, "Ambient MediaPlayer error what=$what extra=$extra")
+                        if (ambientPlayer === mp) {
+                            ambientPlayer = null
+                            ambientPrepared = false
+                        }
+                        try {
+                            mp.release()
+                        } catch (_: Exception) {
+                        }
+                        true
+                    }
+                    ambientPrepared = false
+                    ambientPlayer = player
+                    player.prepareAsync()
+                } catch (e: Exception) {
+                    ambientPlayer = null
+                    ambientPrepared = false
+                    try {
+                        player.release()
+                    } catch (_: Exception) {
+                    }
+                    throw e
+                } finally {
+                    try {
+                        afd.close()
+                    } catch (_: Exception) {
+                    }
+                }
+            } else if (ambientPrepared && !existing.isPlaying) {
                 existing.setVolume(AMBIENT_VOLUME, AMBIENT_VOLUME)
                 existing.start()
             }
@@ -136,13 +182,16 @@ object HexDeckAudioManager {
 
     private fun pauseAmbient() {
         try {
-            ambientPlayer?.let { if (it.isPlaying) it.pause() }
+            if (ambientPrepared) {
+                ambientPlayer?.let { if (it.isPlaying) it.pause() }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Unable to pause ambient audio", e)
         }
     }
 
     fun release() {
+        ambientPrepared = false
         try {
             ambientPlayer?.release()
         } catch (_: Exception) {

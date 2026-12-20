@@ -164,7 +164,7 @@ fun PackDropRatesDialog(
                     )
                 )
                 Text(
-                    text = "Extra copies (above 1 owned) can be sacrificed in the Binder for Soul Shards, or listed on the Trade Board:",
+                    text = "Extra copies (above 1 owned) can only be burned in the Binder (individually or in bulk) for Soul Shards to buy packs, or traded with accepted friends:",
                     style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -175,7 +175,7 @@ fun PackDropRatesDialog(
                         ) {
                             Text(rarity.displayName, style = MaterialTheme.typography.bodySmall.copy(color = AshGray))
                             Text(
-                                "+${rarity.burnValue} Shards · Craft ${rarity.craftCost}",
+                                "Burn +${rarity.burnValue} Shards",
                                 style = MaterialTheme.typography.bodySmall.copy(color = BoneWhite)
                             )
                         }

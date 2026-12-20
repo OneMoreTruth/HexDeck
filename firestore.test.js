@@ -237,87 +237,155 @@ test("Cards catalog: authenticated read-only; client writes blocked", async () =
   );
 });
 
-test("Trade listings: lifecycle, filtered list, cancel, accept, and terminal state lock", async () => {
+test("Friends system: unique friend codes, requests, friendships, milestone lock, and friend-only trades", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext("charlie_uid_003").firestore();
   const created = new Date(Date.now() - 5000);
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-  // Create listing with coins requested
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(makeProfile(ALICE_UID, created)));
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).set({
+      ...makeProfile(BOB_UID, created),
+      friendCode: "CRYPT-BOB0",
+    })
+  );
+
+  // Friend code index: owner create ok, another user cannot hijack
+  await assertSucceeds(
+    aliceDb.collection("friend_code_index").doc("CRYPT-TEST").set({
+      userId: ALICE_UID,
+      friendCode: "CRYPT-TEST",
+      displayName: "Alice",
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    bobDb.collection("friend_code_index").doc("CRYPT-TEST").set({
+      userId: BOB_UID,
+      friendCode: "CRYPT-TEST",
+      displayName: "Bob",
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("friend_code_index").doc("CRYPT-BOB0").set({
+      userId: BOB_UID,
+      friendCode: "CRYPT-BOB0",
+      displayName: "Bob",
+      updatedAt: created,
+    })
+  );
+
+  // One-time friend milestone reward claim
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      coins: 1500,
+      friendMilestoneClaimed: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Once claimed, friendMilestoneClaimed cannot be reset back to false
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      friendMilestoneClaimed: false,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Friend request & accept -> active friendship
+  await assertSucceeds(
+    aliceDb.collection("friend_requests").doc("fr_alice_bob").set({
+      participantIds: [ALICE_UID, BOB_UID],
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      senderCode: "CRYPT-TEST",
+      recipientId: BOB_UID,
+      recipientName: "Bob",
+      recipientCode: "CRYPT-BOB0",
+      status: "PENDING",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("friend_requests").doc("fr_alice_bob").update({
+      status: "ACCEPTED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  const friendshipId = [ALICE_UID, BOB_UID].sort().join("_");
+  await assertSucceeds(
+    bobDb.collection("friendships").doc(friendshipId).set({
+      memberIds: [ALICE_UID, BOB_UID].sort(),
+      memberNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+      memberCodes: { [ALICE_UID]: "CRYPT-TEST", [BOB_UID]: "CRYPT-BOB0" },
+      status: "ACTIVE",
+      blockedBy: null,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Trade requires active friendship
+  await assertFails(
+    aliceDb.collection("trade_listings").doc("tr_nonfriend").set({
+      sellerId: ALICE_UID,
+      sellerName: "Alice",
+      sellerCode: "CRYPT-TEST",
+      offeredCardId: "card_1",
+      wantedCoins: 100,
+      targetFriendCode: "CRYPT-CHAR",
+      targetFriendId: "charlie_uid_003",
+      friendshipId: "missing_fs",
+      expiresAt,
+      status: "ACTIVE",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
   await assertSucceeds(
     aliceDb.collection("trade_listings").doc("tr_01").set({
       sellerId: ALICE_UID,
       sellerName: "Alice",
-      sellerCode: "CRYPT-ALIC",
+      sellerCode: "CRYPT-TEST",
       offeredCardId: "card_1",
       wantedCoins: 100,
+      targetFriendCode: "CRYPT-BOB0",
+      targetFriendId: BOB_UID,
+      friendshipId,
+      expiresAt,
       status: "ACTIVE",
       createdAt: created,
       updatedAt: created,
     })
   );
 
-  // Cannot impersonate another seller
-  await assertFails(
-    bobDb.collection("trade_listings").doc("tr_spoof").set({
-      sellerId: ALICE_UID,
-      sellerName: "Bob",
-      sellerCode: "CRYPT-BOB0",
-      offeredCardId: "card_1",
-      wantedCoins: 50,
-      status: "ACTIVE",
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-
-  // Filtered query matches rule; unfiltered query fails
+  // Recipient can query incoming active trades; stranger cannot
   await assertSucceeds(
-    bobDb.collection("trade_listings").where("status", "==", "ACTIVE").get()
+    bobDb.collection("trade_listings").where("status", "==", "ACTIVE").where("targetFriendId", "==", BOB_UID).get()
   );
-  await assertFails(bobDb.collection("trade_listings").get());
-
-  // Bob cannot cancel Alice's trade
   await assertFails(
-    bobDb.collection("trade_listings").doc("tr_01").update({
-      status: "CANCELLED",
-      updatedAt: new Date(Date.now() - 500),
-    })
+    charlieDb.collection("trade_listings").where("status", "==", "ACTIVE").get()
   );
 
-  // Bob accepts trade -> COMPLETED with buyerId
+  // Recipient accepts trade -> COMPLETED
   await assertSucceeds(
     bobDb.collection("trade_listings").doc("tr_01").update({
       status: "COMPLETED",
       buyerId: BOB_UID,
-      updatedAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 
-  // Terminal state locked: cannot reopen or cancel after completion
+  // Terminal state locked
   await assertFails(
     aliceDb.collection("trade_listings").doc("tr_01").update({
       status: "CANCELLED",
       updatedAt: new Date(Date.now() - 200),
-    })
-  );
-
-  // Create second listing and let seller cancel it
-  await assertSucceeds(
-    aliceDb.collection("trade_listings").doc("tr_02").set({
-      sellerId: ALICE_UID,
-      sellerName: "Alice",
-      sellerCode: "CRYPT-ALIC",
-      offeredCardId: "card_2",
-      wantedCardId: "card_3",
-      status: "ACTIVE",
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-  await assertSucceeds(
-    aliceDb.collection("trade_listings").doc("tr_02").update({
-      status: "CANCELLED",
-      updatedAt: new Date(Date.now() - 300),
     })
   );
 });
