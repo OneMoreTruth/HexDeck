@@ -130,6 +130,12 @@ class FirestoreGameService(
     private fun isLegacyFriendCode(code: String?): Boolean =
         code.isNullOrBlank() || code.matches(Regex("CRYPT-[A-Z0-9]{4}"))
 
+    private fun normalizeFriendCode(raw: String): String {
+        val compact = raw.trim().uppercase().replace(Regex("[^A-Z0-9]"), "")
+        val suffix = compact.removePrefix("CRYPT")
+        return "CRYPT-$suffix"
+    }
+
     private fun deriveDisplayName(): String {
         val user = auth.currentUser
         return (user?.displayName?.takeIf { it.isNotBlank() }
@@ -1063,7 +1069,11 @@ class FirestoreGameService(
     override suspend fun sendFriendRequest(friendCode: String): Result<Unit> {
         return try {
             val uid = requireUserId()
-            val code = friendCode.trim().uppercase()
+            ensureInitialized().getOrThrow()
+            val code = normalizeFriendCode(friendCode)
+            if (!code.matches(Regex("CRYPT-[A-Z0-9]{8}"))) {
+                return Result.failure(IllegalArgumentException("Enter a valid friend code, for example CRYPT-AB12CD34."))
+            }
             val target = db.collection("friend_code_index").document(code).get().await()
             val targetId = target.getString("userId")
                 ?: return Result.failure(IllegalArgumentException("No player was found for that friend code."))
