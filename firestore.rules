@@ -62,7 +62,7 @@ service cloud.firestore {
              data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 60 &&
              data.sellerCode is string && data.sellerCode.size() >= 4 && data.sellerCode.size() <= 20 &&
              data.offeredCardId is string && data.offeredCardId.size() >= 1 && data.offeredCardId.size() <= 128 &&
-             data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED'] &&
+             data.status in ['ACTIVE', 'COMPLETED', 'SETTLED', 'CANCELLED'] &&
              (!('wantedCardId' in data) || data.wantedCardId == null || (data.wantedCardId is string && data.wantedCardId.size() >= 1 && data.wantedCardId.size() <= 128)) &&
              (!('wantedCoins' in data) || data.wantedCoins == null || (data.wantedCoins is int && data.wantedCoins > 0 && data.wantedCoins <= 10000000)) &&
              data.targetFriendCode is string && data.targetFriendCode.size() >= 1 && data.targetFriendCode.size() <= 30 &&
@@ -174,6 +174,22 @@ service cloud.firestore {
                        existing().memberIds.hasAny([request.auth.uid]) &&
                        incoming().memberIds == existing().memberIds &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blockedBy', 'updatedAt']);
+
+      // --- /friendships/{friendshipId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() &&
+                          get(/databases/$(database)/documents/friendships/$(friendshipId)).data.memberIds.hasAny([request.auth.uid]);
+        allow create: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         get(/databases/$(database)/documents/friendships/$(friendshipId)).data.status == 'ACTIVE' &&
+                         get(/databases/$(database)/documents/friendships/$(friendshipId)).data.memberIds.hasAny([request.auth.uid]) &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 500 &&
+                         incoming().keys().hasAll(['senderId', 'senderName', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
     }
 
     // --- /cards/{cardId} ---
@@ -194,10 +210,11 @@ service cloud.firestore {
                      existing().sellerId == request.auth.uid ||
                      ('buyerId' in existing() && existing().buyerId == request.auth.uid));
 
-      // Rules are not filters: client queries must target either the seller or the recipient code.
+      // Rules are not filters: client queries must target either the seller or the recipient.
       allow list: if isSignedIn() &&
                        existing().status == 'ACTIVE' &&
                        (existing().sellerId == request.auth.uid ||
+                        existing().targetFriendId == request.auth.uid ||
                         existing().targetFriendCode == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendCode);
 
       allow create: if isSignedIn() &&
@@ -217,23 +234,29 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        isValidId(listingId) &&
                        isValidTradeListing(incoming()) &&
-                       existing().status == 'ACTIVE' &&
                        incoming().sellerId == existing().sellerId &&
                        incoming().createdAt == existing().createdAt &&
                        (
                          // Action 1: Seller cancels their own active listing
-                         (existing().sellerId == request.auth.uid &&
+                         (existing().status == 'ACTIVE' &&
+                          existing().sellerId == request.auth.uid &&
                           incoming().status == 'CANCELLED' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         // Action 2: Another authenticated user accepts an active listing
-                         (existing().sellerId != request.auth.uid &&
+                         // Action 2: Recipient friend accepts an active listing
+                         (existing().status == 'ACTIVE' &&
+                          existing().sellerId != request.auth.uid &&
                           existing().targetFriendCode == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendCode &&
                           existing().targetFriendId == request.auth.uid &&
                           existing().expiresAt > request.time &&
                           get(/databases/$(database)/documents/friendships/$(existing().friendshipId)).data.status == 'ACTIVE' &&
                           incoming().status == 'COMPLETED' &&
                           incoming().buyerId == request.auth.uid &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt'])) ||
+                         // Action 3: Seller settles a completed listing to claim coins/card payout
+                         (existing().status == 'COMPLETED' &&
+                          existing().sellerId == request.auth.uid &&
+                          incoming().status == 'SETTLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
                        );
 
       allow delete: if isSignedIn() &&

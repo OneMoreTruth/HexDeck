@@ -8,15 +8,16 @@ import com.example.model.BattleSummary
 import com.example.model.BotDifficulty
 import com.example.model.FirestoreBattleMatchDoc
 import com.example.model.FirestoreCardDoc
-import com.example.model.FirestoreOwnedCardDoc
-import com.example.model.FirestoreTradeListingDoc
+import com.example.model.FirestoreFriendChatMessageDoc
 import com.example.model.FirestoreFriendRequestDoc
 import com.example.model.FirestoreFriendshipDoc
+import com.example.model.FirestoreOwnedCardDoc
 import com.example.model.FirestoreTradeHistoryDoc
+import com.example.model.FirestoreTradeListingDoc
+import com.example.model.FirestoreUserDoc
+import com.example.model.FriendChatMessage
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
-import com.example.model.TradeHistoryEntry
-import com.example.model.FirestoreUserDoc
 import com.example.model.HorrorCard
 import com.example.model.PackTier
 import com.example.model.PlayerProfile
@@ -24,15 +25,17 @@ import com.example.model.PulledCard
 import com.example.model.Rarity
 import com.example.model.RoundOutcome
 import com.example.model.StatCategory
+import com.example.model.TradeHistoryEntry
 import com.example.model.TradeListing
 import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
-import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +63,7 @@ interface GameService {
     fun observeFriends(): Flow<List<FriendProfile>>
     fun observeFriendRequests(): Flow<List<FriendRequest>>
     fun observeTradeHistory(): Flow<List<TradeHistoryEntry>>
+    fun observeFriendMessages(friendshipId: String): Flow<List<FriendChatMessage>>
     fun observeWaitingMatches(): Flow<List<BattleMatch>>
     fun observeMatch(matchId: String): Flow<BattleMatch?>
 
@@ -70,6 +74,7 @@ interface GameService {
         useTimedFreePack: Boolean = false
     ): Result<List<PulledCard>>
     suspend fun sacrificeDuplicate(cardId: String, catalog: List<HorrorCard>): Result<Int>
+    suspend fun craftCard(cardId: String, catalog: List<HorrorCard>): Result<Int>
     suspend fun claimDailyLoginBonus(): Result<Int>
     suspend fun submitBattle(
         playerCardIds: List<String>,
@@ -101,9 +106,11 @@ interface GameService {
     ): Result<TradeListing>
     suspend fun cancelTradeListing(listingId: String): Result<Unit>
     suspend fun acceptTrade(listingId: String): Result<TradeListing>
+    suspend fun settleCompletedSellerTrades(): Result<Int>
     suspend fun sendFriendRequest(friendCode: String): Result<Unit>
     suspend fun respondToFriendRequest(requestId: String, accept: Boolean): Result<Unit>
     suspend fun blockFriend(friendId: String): Result<Unit>
+    suspend fun sendFriendMessage(friendshipId: String, text: String): Result<Unit>
 }
 
 class FirestoreGameService(
@@ -120,19 +127,8 @@ class FirestoreGameService(
         return uid
     }
 
-    private val friendCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-    private fun deriveFriendCode(): String = buildString {
-        append("CRYPT-")
-        repeat(8) { append(friendCodeAlphabet[random.nextInt(friendCodeAlphabet.length)]) }
-    }
-
-    private fun isLegacyFriendCode(code: String?): Boolean =
-        code.isNullOrBlank() || code.matches(Regex("CRYPT-[A-Z0-9]{4}"))
-
-    private fun normalizeFriendCode(raw: String): String {
-        val compact = raw.trim().uppercase().replace(Regex("[^A-Z0-9]"), "")
-        val suffix = compact.removePrefix("CRYPT")
+    private fun deriveFriendCode(uid: String): String {
+        val suffix = uid.replace(Regex("[^A-Za-z0-9]"), "").uppercase().take(4).padEnd(4, '0')
         return "CRYPT-$suffix"
     }
 
@@ -144,9 +140,6 @@ class FirestoreGameService(
             .take(60)
     }
 
-    private fun friendshipId(firstId: String, secondId: String): String =
-        listOf(firstId, secondId).sorted().joinToString("__")
-
     override suspend fun ensureInitialized(): Result<Unit> {
         val uid = try {
             requireUserId()
@@ -155,51 +148,48 @@ class FirestoreGameService(
         }
         val docRef = db.collection("users").document(uid)
         return try {
-            val index = db.collection("friend_code_index")
-            db.runTransaction { transaction ->
-                val profile = transaction.get(docRef)
-                val oldCode = profile.getString("friendCode")
-                var friendCode = if (isLegacyFriendCode(oldCode)) deriveFriendCode() else oldCode!!
-                if (isLegacyFriendCode(oldCode)) {
-                    repeat(12) {
-                        val candidate = transaction.get(index.document(friendCode))
-                        if (!candidate.exists() || candidate.getString("userId") == uid) return@repeat
-                        friendCode = deriveFriendCode()
-                    }
-                }
-                val displayName = profile.getString("displayName") ?: deriveDisplayName()
-                val indexRef = index.document(friendCode)
-                val indexed = transaction.get(indexRef)
-                check(!indexed.exists() || indexed.getString("userId") == uid) {
-                    "Friend code collision. Please retry."
-                }
-                if (!profile.exists()) {
-                    transaction.set(docRef, mapOf(
-                        "userId" to uid,
-                        "displayName" to displayName,
-                        "friendCode" to friendCode,
-                        "coins" to AppConfig.STARTING_COINS.toLong(),
-                        "shards" to AppConfig.STARTING_SHARDS.toLong(),
-                        "wins" to 0L,
-                        "losses" to 0L,
-                        "packsOpened" to 0L,
-                        "freePacks" to AppConfig.STARTING_FREE_PACKS.toLong(),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ))
-                } else {
-                    val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
-                    if (oldCode != friendCode) updates["friendCode"] = friendCode
-                    if (!profile.contains("freePacks")) updates["freePacks"] = AppConfig.STARTING_FREE_PACKS.toLong()
-                    transaction.update(docRef, updates)
-                    if (!oldCode.isNullOrBlank() && oldCode != friendCode) transaction.delete(index.document(oldCode))
-                }
-                transaction.set(indexRef, mapOf(
+            val snap = docRef.get().await()
+            val resolvedName: String
+            val resolvedCode: String
+            if (!snap.exists()) {
+                resolvedName = deriveDisplayName()
+                resolvedCode = deriveFriendCode(uid)
+                val payload = mapOf(
                     "userId" to uid,
-                    "displayName" to displayName,
-                    "friendCode" to friendCode
-                ))
-            }.await()
+                    "displayName" to resolvedName,
+                    "friendCode" to resolvedCode,
+                    "coins" to AppConfig.STARTING_COINS.toLong(),
+                    "shards" to AppConfig.STARTING_SHARDS.toLong(),
+                    "wins" to 0L,
+                    "losses" to 0L,
+                    "packsOpened" to 0L,
+                    "freePacks" to AppConfig.STARTING_FREE_PACKS.toLong(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+            } else {
+                resolvedName = snap.getString("displayName")?.takeIf { it.isNotBlank() } ?: deriveDisplayName()
+                resolvedCode = snap.getString("friendCode")?.takeIf { it.isNotBlank() } ?: deriveFriendCode(uid)
+                if (!snap.contains("freePacks")) {
+                    // One-time backfill so existing accounts also receive the 5 starter free packs
+                    docRef.update(
+                        mapOf(
+                            "freePacks" to AppConfig.STARTING_FREE_PACKS.toLong(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            // Ensure the player's friend code is discoverable in /friend_code_index
+            db.collection("friend_code_index").document(resolvedCode).set(
+                mapOf(
+                    "userId" to uid,
+                    "displayName" to resolvedName,
+                    "friendCode" to resolvedCode,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -223,7 +213,7 @@ class FirestoreGameService(
                         userId = uid,
                         username = doc?.displayName?.ifBlank { deriveDisplayName() } ?: deriveDisplayName(),
                         email = auth.currentUser?.email.orEmpty(),
-                        friendCode = doc?.friendCode.orEmpty(),
+                        friendCode = doc?.friendCode?.ifBlank { deriveFriendCode(uid) } ?: deriveFriendCode(uid),
                         coins = (doc?.coins ?: AppConfig.STARTING_COINS.toLong()).toInt(),
                         shards = (doc?.shards ?: AppConfig.STARTING_SHARDS.toLong()).toInt(),
                         wins = (doc?.wins ?: 0L).toInt(),
@@ -294,11 +284,62 @@ class FirestoreGameService(
         )
     }
 
+    override fun observeActiveTrades(): Flow<List<TradeListing>> = flow {
+        val uid = requireUserId()
+        val colPath = "trade_listings"
+        val mapDoc: (FirestoreTradeListingDoc) -> TradeListing = { doc ->
+            TradeListing(
+                id = doc.id,
+                sellerId = doc.sellerId,
+                sellerName = doc.sellerName,
+                sellerCode = doc.sellerCode,
+                isMine = doc.sellerId == uid,
+                offeredCardId = doc.offeredCardId,
+                wantedCardId = doc.wantedCardId,
+                wantedCoins = doc.wantedCoins?.toInt(),
+                targetFriendCode = doc.targetFriendCode,
+                status = doc.status,
+                createdAt = doc.createdAt?.toDate()?.time ?: 0L,
+                expiresAt = doc.expiresAt?.toDate()?.time ?: 0L
+            )
+        }
+        val outgoingFlow = db.collection(colPath)
+            .whereEqualTo("status", "ACTIVE")
+            .whereEqualTo("sellerId", uid)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    FirestoreTradeListingDoc::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).map(mapDoc)
+            }
+        val incomingFlow = db.collection(colPath)
+            .whereEqualTo("status", "ACTIVE")
+            .whereEqualTo("targetFriendId", uid)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    FirestoreTradeListingDoc::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).map(mapDoc)
+            }
+        emitAll(
+            combine(outgoingFlow, incomingFlow) { outgoing, incoming ->
+                (outgoing + incoming)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.createdAt }
+            }.catch { error ->
+                logStreamError(error, OperationType.LIST, colPath, uid)
+                throw error
+            }
+        )
+    }
+
     override fun observeFriends(): Flow<List<FriendProfile>> = flow {
         val uid = requireUserId()
-        val path = "friendships"
+        val colPath = "friendships"
         emitAll(
-            db.collection(path)
+            db.collection(colPath)
                 .whereArrayContains("memberIds", uid)
                 .snapshots()
                 .map { snapshot ->
@@ -306,18 +347,19 @@ class FirestoreGameService(
                         FirestoreFriendshipDoc::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                     ).mapNotNull { doc ->
-                        val otherId = doc.memberIds.firstOrNull { it != uid } ?: return@mapNotNull null
+                        val otherUid = doc.memberIds.firstOrNull { it != uid } ?: return@mapNotNull null
                         FriendProfile(
-                            id = otherId,
-                            name = doc.memberNames[otherId].orEmpty(),
-                            friendCode = doc.memberCodes[otherId].orEmpty(),
+                            id = otherUid,
+                            name = doc.memberNames[otherUid]?.ifBlank { "Player" } ?: "Player",
+                            friendCode = doc.memberCodes[otherUid].orEmpty(),
                             status = doc.status,
-                            blockedBy = doc.blockedBy
+                            blockedBy = doc.blockedBy,
+                            friendshipId = doc.id
                         )
-                    }
+                    }.sortedBy { it.name.lowercase() }
                 }
                 .catch { error ->
-                    logStreamError(error, OperationType.LIST, path, uid)
+                    logStreamError(error, OperationType.LIST, colPath, uid)
                     throw error
                 }
         )
@@ -325,20 +367,21 @@ class FirestoreGameService(
 
     override fun observeFriendRequests(): Flow<List<FriendRequest>> = flow {
         val uid = requireUserId()
-        val path = "friend_requests"
+        val colPath = "friend_requests"
         emitAll(
-            db.collection(path)
+            db.collection(colPath)
                 .whereEqualTo("recipientId", uid)
+                .whereEqualTo("status", "PENDING")
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
                         FirestoreFriendRequestDoc::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).filter { it.status == "PENDING" }.map { doc ->
+                    ).map { doc ->
                         FriendRequest(
                             id = doc.id,
                             senderId = doc.senderId,
-                            senderName = doc.senderName,
+                            senderName = doc.senderName.ifBlank { "Player" },
                             senderCode = doc.senderCode,
                             recipientId = doc.recipientId,
                             recipientName = doc.recipientName,
@@ -349,7 +392,7 @@ class FirestoreGameService(
                     }.sortedByDescending { it.createdAt }
                 }
                 .catch { error ->
-                    logStreamError(error, OperationType.LIST, path, uid)
+                    logStreamError(error, OperationType.LIST, colPath, uid)
                     throw error
                 }
         )
@@ -357,70 +400,60 @@ class FirestoreGameService(
 
     override fun observeTradeHistory(): Flow<List<TradeHistoryEntry>> = flow {
         val uid = requireUserId()
+        val colPath = "trade_history"
         emitAll(
-            db.collection("trade_history")
+            db.collection(colPath)
                 .whereArrayContains("participantIds", uid)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(FirestoreTradeHistoryDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .map { doc ->
-                            TradeHistoryEntry(doc.id, doc.sellerId, doc.buyerId, doc.offeredCardId, doc.wantedCardId, doc.wantedCoins?.toInt(), doc.outcome, doc.createdAt?.toDate()?.time ?: 0L)
-                        }.sortedByDescending { it.createdAt }
+                    snapshot.toObjects(
+                        FirestoreTradeHistoryDoc::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { doc ->
+                        TradeHistoryEntry(
+                            id = doc.id,
+                            sellerId = doc.sellerId,
+                            buyerId = doc.buyerId,
+                            offeredCardId = doc.offeredCardId,
+                            wantedCardId = doc.wantedCardId,
+                            wantedCoins = doc.wantedCoins?.toInt(),
+                            outcome = doc.outcome,
+                            createdAt = doc.createdAt?.toDate()?.time ?: 0L
+                        )
+                    }.sortedByDescending { it.createdAt }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, colPath, uid)
+                    throw error
                 }
         )
     }
 
-    override fun observeActiveTrades(): Flow<List<TradeListing>> = flow {
+    override fun observeFriendMessages(friendshipId: String): Flow<List<FriendChatMessage>> = flow {
         val uid = requireUserId()
-        val colPath = "trade_listings"
-        val friendCode = db.collection("users").document(uid).get().await()
-            .getString("friendCode")
-            ?.trim()
-            ?.uppercase()
-            .orEmpty()
-        if (friendCode.isBlank()) {
-            emit(emptyList())
-            return@flow
-        }
-
-        val ownListings = db.collection(colPath)
-            .whereEqualTo("status", "ACTIVE")
-            .whereEqualTo("sellerId", uid)
-            .snapshots()
-        val incomingListings = db.collection(colPath)
-            .whereEqualTo("status", "ACTIVE")
-            .whereEqualTo("targetFriendCode", friendCode)
-            .snapshots()
-
+        val colPath = "friendships/$friendshipId/messages"
         emitAll(
-            combine(ownListings, incomingListings) { own, incoming ->
-                (own.documents + incoming.documents)
-                    .distinctBy { it.id }
-                    .filter { it.getString("targetFriendCode")?.isNotBlank() == true }
-                    .mapNotNull { snapshot ->
-                        snapshot.toObject(
-                            FirestoreTradeListingDoc::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )?.takeIf { doc -> doc.expiresAt?.toDate()?.time?.let { it > System.currentTimeMillis() } == true }
-                            ?.let { doc ->
-                        TradeListing(
+            db.collection("friendships")
+                .document(friendshipId)
+                .collection("messages")
+                .orderBy("createdAt", Query.Direction.ASCENDING)
+                .limitToLast(100)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreFriendChatMessageDoc::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { doc ->
+                        FriendChatMessage(
                             id = doc.id,
-                            sellerId = doc.sellerId,
-                            sellerName = doc.sellerName,
-                            sellerCode = doc.sellerCode,
-                            isMine = doc.sellerId == uid,
-                            offeredCardId = doc.offeredCardId,
-                            wantedCardId = doc.wantedCardId,
-                            wantedCoins = doc.wantedCoins?.toInt(),
-                            targetFriendCode = doc.targetFriendCode,
-                            status = doc.status,
-                            createdAt = doc.createdAt?.toDate()?.time ?: 0L,
-                            expiresAt = doc.expiresAt?.toDate()?.time ?: 0L
+                            senderId = doc.senderId,
+                            senderName = doc.senderName.ifBlank { "Player" },
+                            text = doc.text,
+                            isMine = doc.senderId == uid,
+                            createdAt = doc.createdAt?.toDate()?.time ?: 0L
                         )
-                        }
                     }
-                    .sortedByDescending { it.createdAt }
-            }
+                }
                 .catch { error ->
                     logStreamError(error, OperationType.LIST, colPath, uid)
                     throw error
@@ -661,6 +694,57 @@ class FirestoreGameService(
         }
     }
 
+    override suspend fun craftCard(cardId: String, catalog: List<HorrorCard>): Result<Int> {
+        var path = "users/$currentUserId/collection/$cardId"
+        return try {
+            val uid = requireUserId()
+            val card = catalog.firstOrNull { it.id == cardId }
+                ?: return Result.failure(IllegalStateException("Card not found in catalog."))
+            val userRef = db.collection("users").document(uid)
+            val cardRef = userRef.collection("collection").document(cardId)
+            path = userRef.path
+
+            val userSnap = userRef.get().await()
+            val shards = (userSnap.getLong("shards") ?: 0L).toInt()
+            val cost = card.rarity.craftCost
+            if (shards < cost) {
+                return Result.failure(IllegalStateException("Need $cost Soul Shards to craft ${card.name}."))
+            }
+
+            val cardSnap = cardRef.get().await()
+            val existingQty = cardSnap.getLong("quantity") ?: 0L
+            userRef.update(
+                mapOf(
+                    "shards" to (shards - cost).toLong(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (cardSnap.exists()) {
+                cardRef.update(
+                    mapOf(
+                        "quantity" to (existingQty + 1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                cardRef.set(
+                    mapOf(
+                        "cardId" to cardId,
+                        "quantity" to 1L,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            Result.success(cost)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun claimDailyLoginBonus(): Result<Int> {
         var path = "users/$currentUserId"
         return try {
@@ -879,7 +963,7 @@ class FirestoreGameService(
 
             val userSnap = userRef.get().await()
             val guestName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
-            val guestCode = userSnap.getString("friendCode").orEmpty().take(20)
+            val guestCode = (userSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
 
             matchRef.update(
                 mapOf(
@@ -968,7 +1052,7 @@ class FirestoreGameService(
         val userRef = db.collection("users").document(uid)
         val userSnap = userRef.get().await()
         val hostName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
-        val hostCode = userSnap.getString("friendCode").orEmpty().take(20)
+        val hostCode = (userSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
         val categories = StatCategory.entries.shuffled(random).take(AppConfig.BATTLE_DECK_SIZE).map { it.name }
 
         val matchId = "bm_${UUID.randomUUID().toString().replace("-", "").take(12)}"
@@ -1066,97 +1150,6 @@ class FirestoreGameService(
         createdAt = createdAt?.toDate()?.time ?: 0L
     )
 
-    override suspend fun sendFriendRequest(friendCode: String): Result<Unit> {
-        return try {
-            val uid = requireUserId()
-            ensureInitialized().getOrThrow()
-            val code = normalizeFriendCode(friendCode)
-            if (!code.matches(Regex("CRYPT-[A-Z0-9]{8}"))) {
-                return Result.failure(IllegalArgumentException("Enter a valid friend code, for example CRYPT-AB12CD34."))
-            }
-            val target = db.collection("friend_code_index").document(code).get().await()
-            val targetId = target.getString("userId")
-                ?: return Result.failure(IllegalArgumentException("No player was found for that friend code."))
-            if (targetId == uid) return Result.failure(IllegalArgumentException("You cannot add yourself as a friend."))
-            val requestId = "fr_${UUID.randomUUID().toString().replace("-", "").take(12)}"
-            val user = db.collection("users").document(uid).get().await()
-            val senderCode = user.getString("friendCode").orEmpty()
-            val senderName = user.getString("displayName") ?: deriveDisplayName()
-            val friendshipRef = db.collection("friendships").document(friendshipId(uid, targetId))
-            val existingFriendship = friendshipRef.get().await()
-            if (existingFriendship.getString("status") == "ACTIVE") {
-                return Result.failure(IllegalStateException("You are already friends with this player."))
-            }
-            db.collection("friend_requests").document(requestId).set(
-                mapOf(
-                    "participantIds" to listOf(uid, targetId),
-                    "senderId" to uid,
-                    "senderName" to senderName,
-                    "senderCode" to senderCode,
-                    "recipientId" to targetId,
-                    "recipientName" to (target.getString("displayName") ?: "Player"),
-                    "recipientCode" to code,
-                    "status" to "PENDING",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    override suspend fun respondToFriendRequest(requestId: String, accept: Boolean): Result<Unit> {
-        return try {
-            val uid = requireUserId()
-            val requestRef = db.collection("friend_requests").document(requestId)
-            val request = requestRef.get().await().toObject(
-                FirestoreFriendRequestDoc::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            ) ?: return Result.failure(IllegalArgumentException("Friend request not found."))
-            if (request.recipientId != uid || request.status != "PENDING") {
-                return Result.failure(IllegalStateException("This friend request is no longer available."))
-            }
-            if (!accept) {
-                requestRef.update(mapOf("status" to "DECLINED", "updatedAt" to FieldValue.serverTimestamp())).await()
-                return Result.success(Unit)
-            }
-            val friendRef = db.collection("friendships").document(friendshipId(request.senderId, uid))
-            friendRef.set(
-                mapOf(
-                    "memberIds" to listOf(request.senderId, uid),
-                    "memberNames" to mapOf(request.senderId to request.senderName, uid to request.recipientName),
-                    "memberCodes" to mapOf(request.senderId to request.senderCode, uid to request.recipientCode),
-                    "status" to "ACTIVE",
-                    "blockedBy" to null,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            requestRef.update(mapOf("status" to "ACCEPTED", "updatedAt" to FieldValue.serverTimestamp())).await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    override suspend fun blockFriend(friendId: String): Result<Unit> {
-        return try {
-            val uid = requireUserId()
-            val ref = db.collection("friendships").document(friendshipId(uid, friendId))
-            val snap = ref.get().await()
-            val isMember = (snap.get("memberIds") as? List<*>)?.contains(uid) == true
-            if (!snap.exists() || !isMember) {
-                return Result.failure(IllegalArgumentException("Friendship not found."))
-            }
-            ref.update(mapOf("status" to "BLOCKED", "blockedBy" to uid, "updatedAt" to FieldValue.serverTimestamp())).await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     override suspend fun createTradeListing(
         offeredCardId: String,
         wantedCardId: String?,
@@ -1180,25 +1173,27 @@ class FirestoreGameService(
 
             val userSnap = userRef.get().await()
             val sellerName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
-            val sellerCode = userSnap.getString("friendCode").orEmpty().take(20)
+            val sellerCode = (userSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
             val cleanedTarget = targetFriendCode?.trim()?.uppercase()?.take(30)?.takeIf { it.isNotEmpty() }
-                ?: return Result.failure(IllegalArgumentException("Enter the friend code of the player you want to trade with."))
-            if (cleanedTarget == sellerCode.uppercase()) {
-                return Result.failure(IllegalArgumentException("You cannot send a trade to your own friend code."))
+                ?: return Result.failure(IllegalStateException("Enter an accepted friend's code to send a trade."))
+            if (cleanedTarget == sellerCode) {
+                return Result.failure(IllegalStateException("You cannot trade with yourself."))
             }
-            val targetIndex = db.collection("friend_code_index").document(cleanedTarget).get().await()
-            val targetId = targetIndex.getString("userId")
-                ?: return Result.failure(IllegalArgumentException("No player was found for that friend code."))
-            val friendshipId = friendshipId(uid, targetId)
-            val friendship = db.collection("friendships").document(friendshipId).get().await()
-            val memberIds = friendship.get("memberIds") as? List<*>
-            if (friendship.getString("status") != "ACTIVE" || memberIds?.contains(uid) != true || memberIds.contains(targetId) != true) {
+
+            val indexSnap = db.collection("friend_code_index").document(cleanedTarget).get().await()
+            val targetFriendId = indexSnap.getString("userId")?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("No player found with friend code $cleanedTarget."))
+
+            val friendshipId = friendshipDocId(uid, targetFriendId)
+            val friendshipSnap = db.collection("friendships").document(friendshipId).get().await()
+            if (!friendshipSnap.exists() || friendshipSnap.getString("status") != "ACTIVE") {
                 return Result.failure(IllegalStateException("You can only trade with accepted friends."))
             }
 
             val listingId = "tr_${UUID.randomUUID().toString().replace("-", "").take(12)}"
             val listingRef = db.collection("trade_listings").document(listingId)
             path = listingRef.path
+            val expiresAtMs = System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L
 
             val payload = mapOf<String, Any?>(
                 "sellerId" to uid,
@@ -1208,10 +1203,10 @@ class FirestoreGameService(
                 "wantedCardId" to wantedCardId?.takeIf { it.isNotBlank() },
                 "wantedCoins" to wantedCoins?.toLong(),
                 "targetFriendCode" to cleanedTarget,
-                "targetFriendId" to targetId,
+                "targetFriendId" to targetFriendId,
                 "friendshipId" to friendshipId,
+                "expiresAt" to Timestamp(Date(expiresAtMs)),
                 "status" to "ACTIVE",
-                "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L)),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
@@ -1238,7 +1233,7 @@ class FirestoreGameService(
                     targetFriendCode = cleanedTarget,
                     status = "ACTIVE",
                     createdAt = System.currentTimeMillis(),
-                    expiresAt = System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L
+                    expiresAt = expiresAtMs
                 )
             )
         } catch (e: CancellationException) {
@@ -1261,20 +1256,14 @@ class FirestoreGameService(
             if (snap.getString("status") != "ACTIVE") return Result.failure(IllegalStateException("Trade is no longer active."))
 
             val offeredCardId = snap.getString("offeredCardId") ?: return Result.failure(IllegalStateException("Listing missing card ID."))
+            val targetFriendId = snap.getString("targetFriendId")
+            val wantedCardId = snap.getString("wantedCardId")
+            val wantedCoins = snap.getLong("wantedCoins")
 
             listingRef.update(
                 mapOf(
                     "status" to "CANCELLED",
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            db.collection("trade_history").document("hist_$listingId").set(
-                mapOf(
-                    "participantIds" to listOf(uid),
-                    "sellerId" to uid,
-                    "offeredCardId" to offeredCardId,
-                    "outcome" to "CANCELLED",
-                    "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
 
@@ -1290,6 +1279,16 @@ class FirestoreGameService(
                     mapOf("cardId" to offeredCardId, "quantity" to 1L, "updatedAt" to FieldValue.serverTimestamp())
                 ).await()
             }
+
+            recordTradeHistory(
+                participantIds = listOfNotNull(uid, targetFriendId).distinct(),
+                sellerId = uid,
+                buyerId = null,
+                offeredCardId = offeredCardId,
+                wantedCardId = wantedCardId,
+                wantedCoins = wantedCoins,
+                outcome = "CANCELLED"
+            )
 
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1312,21 +1311,6 @@ class FirestoreGameService(
             }
             val sellerId = snap.getString("sellerId") ?: return Result.failure(IllegalStateException("Invalid seller."))
             if (sellerId == uid) return Result.failure(IllegalStateException("Cannot accept your own listing."))
-            val expiresAt = snap.getTimestamp("expiresAt")?.toDate()?.time
-                ?: return Result.failure(IllegalStateException("This trade has no valid expiry."))
-            if (expiresAt <= System.currentTimeMillis()) {
-                return Result.failure(IllegalStateException("This trade has expired."))
-            }
-            val targetFriendId = snap.getString("targetFriendId")
-                ?: return Result.failure(IllegalStateException("This trade is missing its friend recipient."))
-            if (targetFriendId != uid) return Result.failure(IllegalStateException("This trade was not sent to you."))
-            val friendshipPath = snap.getString("friendshipId")
-                ?: return Result.failure(IllegalStateException("Friendship validation is missing."))
-            val friendship = db.collection("friendships").document(friendshipPath).get().await()
-            val members = friendship.get("memberIds") as? List<*>
-            if (friendship.getString("status") != "ACTIVE" || members?.contains(uid) != true || members.contains(sellerId) != true) {
-                return Result.failure(IllegalStateException("You are no longer friends with this player."))
-            }
 
             val offeredCardId = snap.getString("offeredCardId") ?: return Result.failure(IllegalStateException("Invalid card."))
             val wantedCardId = snap.getString("wantedCardId")
@@ -1366,18 +1350,6 @@ class FirestoreGameService(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            db.collection("trade_history").document("hist_$listingId").set(
-                mapOf(
-                    "participantIds" to listOf(sellerId, uid),
-                    "sellerId" to sellerId,
-                    "buyerId" to uid,
-                    "offeredCardId" to offeredCardId,
-                    "wantedCardId" to wantedCardId,
-                    "wantedCoins" to wantedCoins?.toLong(),
-                    "outcome" to "COMPLETED",
-                    "createdAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-            ).await()
 
             val offeredRef = userRef.collection("collection").document(offeredCardId)
             val offeredSnap = offeredRef.get().await()
@@ -1392,6 +1364,16 @@ class FirestoreGameService(
                 ).await()
             }
 
+            recordTradeHistory(
+                participantIds = listOf(sellerId, uid).distinct(),
+                sellerId = sellerId,
+                buyerId = uid,
+                offeredCardId = offeredCardId,
+                wantedCardId = wantedCardId,
+                wantedCoins = wantedCoins?.toLong(),
+                outcome = "COMPLETED"
+            )
+
             Result.success(
                 TradeListing(
                     id = listingId,
@@ -1404,8 +1386,7 @@ class FirestoreGameService(
                     wantedCoins = wantedCoins,
                     targetFriendCode = snap.getString("targetFriendCode"),
                     status = "COMPLETED",
-                    createdAt = snap.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis(),
-                    expiresAt = expiresAt
+                    createdAt = snap.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
                 )
             )
         } catch (e: CancellationException) {
@@ -1414,6 +1395,276 @@ class FirestoreGameService(
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    override suspend fun settleCompletedSellerTrades(): Result<Int> {
+        var path = "trade_listings"
+        return try {
+            val uid = requireUserId()
+            val completed = db.collection("trade_listings")
+                .whereEqualTo("sellerId", uid)
+                .whereEqualTo("status", "COMPLETED")
+                .get()
+                .await()
+            var settledCount = 0
+            for (doc in completed.documents) {
+                path = doc.reference.path
+                val wantedCoins = doc.getLong("wantedCoins")?.toInt()
+                val wantedCardId = doc.getString("wantedCardId")
+
+                doc.reference.update(
+                    mapOf(
+                        "status" to "SETTLED",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+
+                val userRef = db.collection("users").document(uid)
+                if (wantedCoins != null && wantedCoins > 0) {
+                    val userSnap = userRef.get().await()
+                    val coins = userSnap.getLong("coins") ?: 0L
+                    userRef.update(
+                        mapOf(
+                            "coins" to (coins + wantedCoins.toLong()),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else if (!wantedCardId.isNullOrBlank()) {
+                    val cardRef = userRef.collection("collection").document(wantedCardId)
+                    val cardSnap = cardRef.get().await()
+                    val qty = cardSnap.getLong("quantity") ?: 0L
+                    if (cardSnap.exists()) {
+                        cardRef.update(
+                            mapOf("quantity" to (qty + 1L), "updatedAt" to FieldValue.serverTimestamp())
+                        ).await()
+                    } else {
+                        cardRef.set(
+                            mapOf("cardId" to wantedCardId, "quantity" to 1L, "updatedAt" to FieldValue.serverTimestamp())
+                        ).await()
+                    }
+                }
+                settledCount++
+            }
+            Result.success(settledCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun sendFriendRequest(friendCode: String): Result<Unit> {
+        var path = "friend_code_index"
+        return try {
+            val uid = requireUserId()
+            val cleanedCode = friendCode.trim().uppercase()
+            if (cleanedCode.length < 4) {
+                return Result.failure(IllegalStateException("Enter a valid friend code."))
+            }
+
+            val indexRef = db.collection("friend_code_index").document(cleanedCode)
+            path = indexRef.path
+            val indexSnap = indexRef.get().await()
+            if (!indexSnap.exists()) {
+                return Result.failure(IllegalStateException("No player found with code $cleanedCode."))
+            }
+
+            val recipientId = indexSnap.getString("userId")?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("Friend profile is incomplete."))
+            if (recipientId == uid) {
+                return Result.failure(IllegalStateException("You cannot add yourself as a friend."))
+            }
+
+            val recipientName = (indexSnap.getString("displayName") ?: "Player").take(60)
+            val friendshipId = friendshipDocId(uid, recipientId)
+            val friendshipSnap = db.collection("friendships").document(friendshipId).get().await()
+            if (friendshipSnap.exists()) {
+                val status = friendshipSnap.getString("status")
+                if (status == "ACTIVE") {
+                    return Result.failure(IllegalStateException("You are already friends with $recipientName."))
+                }
+                if (status == "BLOCKED") {
+                    return Result.failure(IllegalStateException("Unable to send friend request to this player."))
+                }
+            }
+
+            val senderSnap = db.collection("users").document(uid).get().await()
+            val senderName = (senderSnap.getString("displayName") ?: deriveDisplayName()).take(60)
+            val senderCode = (senderSnap.getString("friendCode") ?: deriveFriendCode(uid)).take(20)
+
+            val requestId = "fr_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            val requestRef = db.collection("friend_requests").document(requestId)
+            path = requestRef.path
+            requestRef.set(
+                mapOf(
+                    "participantIds" to listOf(uid, recipientId),
+                    "senderId" to uid,
+                    "senderName" to senderName,
+                    "senderCode" to senderCode,
+                    "recipientId" to recipientId,
+                    "recipientName" to recipientName,
+                    "recipientCode" to cleanedCode,
+                    "status" to "PENDING",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun respondToFriendRequest(requestId: String, accept: Boolean): Result<Unit> {
+        var path = "friend_requests/$requestId"
+        return try {
+            val uid = requireUserId()
+            val reqRef = db.collection("friend_requests").document(requestId)
+            val snap = reqRef.get().await()
+            if (!snap.exists()) return Result.failure(IllegalStateException("Friend request not found."))
+            if (snap.getString("recipientId") != uid) {
+                return Result.failure(IllegalStateException("Only the recipient can respond to this request."))
+            }
+            if (snap.getString("status") != "PENDING") {
+                return Result.failure(IllegalStateException("This request has already been handled."))
+            }
+
+            val senderId = snap.getString("senderId").orEmpty()
+            val senderName = snap.getString("senderName").orEmpty().ifBlank { "Player" }
+            val senderCode = snap.getString("senderCode").orEmpty()
+            val recipientName = snap.getString("recipientName").orEmpty().ifBlank { deriveDisplayName() }
+            val recipientCode = snap.getString("recipientCode").orEmpty().ifBlank { deriveFriendCode(uid) }
+
+            reqRef.update(
+                mapOf(
+                    "status" to if (accept) "ACCEPTED" else "DECLINED",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            if (accept && senderId.isNotBlank()) {
+                val friendshipId = friendshipDocId(uid, senderId)
+                val friendshipRef = db.collection("friendships").document(friendshipId)
+                path = friendshipRef.path
+                val existingFriendship = friendshipRef.get().await()
+                if (!existingFriendship.exists()) {
+                    friendshipRef.set(
+                        mapOf(
+                            "memberIds" to listOf(senderId, uid).sorted(),
+                            "memberNames" to mapOf(senderId to senderName, uid to recipientName),
+                            "memberCodes" to mapOf(senderId to senderCode, uid to recipientCode),
+                            "status" to "ACTIVE",
+                            "blockedBy" to null,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    friendshipRef.update(
+                        mapOf(
+                            "status" to "ACTIVE",
+                            "blockedBy" to null,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun blockFriend(friendId: String): Result<Unit> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val friendshipId = friendshipDocId(uid, friendId)
+        val friendshipRef = db.collection("friendships").document(friendshipId)
+        return try {
+            friendshipRef.update(
+                mapOf(
+                    "status" to "BLOCKED",
+                    "blockedBy" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, friendshipRef.path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun sendFriendMessage(friendshipId: String, text: String): Result<Unit> {
+        var path = "friendships/$friendshipId/messages"
+        return try {
+            val uid = requireUserId()
+            val cleaned = text.trim()
+            if (cleaned.isEmpty()) return Result.failure(IllegalStateException("Message cannot be empty."))
+            if (cleaned.length > 500) return Result.failure(IllegalStateException("Message is too long (max 500 characters)."))
+
+            val userSnap = db.collection("users").document(uid).get().await()
+            val senderName = (userSnap.getString("displayName") ?: deriveDisplayName()).take(60)
+            val msgId = "msg_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            val msgRef = db.collection("friendships").document(friendshipId).collection("messages").document(msgId)
+            path = msgRef.path
+
+            msgRef.set(
+                mapOf(
+                    "senderId" to uid,
+                    "senderName" to senderName,
+                    "text" to cleaned,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun friendshipDocId(uidA: String, uidB: String): String =
+        listOf(uidA, uidB).sorted().joinToString("_")
+
+    private suspend fun recordTradeHistory(
+        participantIds: List<String>,
+        sellerId: String,
+        buyerId: String?,
+        offeredCardId: String,
+        wantedCardId: String?,
+        wantedCoins: Long?,
+        outcome: String
+    ) {
+        val historyId = "th_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        db.collection("trade_history").document(historyId).set(
+            mapOf(
+                "participantIds" to participantIds,
+                "sellerId" to sellerId,
+                "buyerId" to buyerId,
+                "offeredCardId" to offeredCardId,
+                "wantedCardId" to wantedCardId,
+                "wantedCoins" to wantedCoins,
+                "outcome" to outcome,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
     }
 
     private fun pickCardForPack(

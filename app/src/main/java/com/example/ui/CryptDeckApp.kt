@@ -92,6 +92,8 @@ fun CryptDeckApp(
     val friends by viewModel.friends.collectAsStateWithLifecycle()
     val friendRequests by viewModel.friendRequests.collectAsStateWithLifecycle()
     val tradeHistory by viewModel.tradeHistory.collectAsStateWithLifecycle()
+    val activeChatFriend by viewModel.activeChatFriend.collectAsStateWithLifecycle()
+    val friendMessages by viewModel.friendMessages.collectAsStateWithLifecycle()
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val packStage by viewModel.packStage.collectAsStateWithLifecycle()
     val selectedPackTier by viewModel.selectedPackTier.collectAsStateWithLifecycle()
@@ -258,7 +260,6 @@ fun CryptDeckApp(
                         BottomTab.PACK -> PackScreen(
                             player = player,
                             catalog = catalog,
-                            recentPulls = recentPulls,
                             stage = packStage,
                             selectedTier = selectedPackTier,
                             notificationsEnabled = notificationsEnabled,
@@ -374,7 +375,14 @@ fun CryptDeckApp(
                             requests = friendRequests,
                             onSendRequest = viewModel::sendFriendRequest,
                             onRespond = viewModel::respondToFriendRequest,
-                            onBlock = viewModel::blockFriend
+                            onBlock = viewModel::blockFriend,
+                            activeChatFriend = activeChatFriend,
+                            friendMessages = friendMessages,
+                            onOpenChat = viewModel::openFriendChat,
+                            onCloseChat = viewModel::closeFriendChat,
+                            onSendMessage = viewModel::sendFriendMessage,
+                            onTradeWithFriend = { viewModel.selectTab(BottomTab.TRADE) },
+                            onCopyFriendCode = { viewModel.notifyMessage("Friend code copied to clipboard.") }
                         )
                     }
                 }

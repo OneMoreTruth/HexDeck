@@ -201,6 +201,16 @@ data class FirestoreFriendshipDoc(
 
 @Keep
 @IgnoreExtraProperties
+data class FirestoreFriendChatMessageDoc(
+    @DocumentId val id: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val text: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
 data class FirestoreTradeHistoryDoc(
     @DocumentId val id: String = "",
     val participantIds: List<String> = emptyList(),
@@ -519,7 +529,17 @@ data class FriendProfile(
     val name: String,
     val friendCode: String,
     val status: String,
-    val blockedBy: String? = null
+    val blockedBy: String? = null,
+    val friendshipId: String = ""
+)
+
+data class FriendChatMessage(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val text: String,
+    val isMine: Boolean,
+    val createdAt: Long
 )
 
 data class TradeHistoryEntry(

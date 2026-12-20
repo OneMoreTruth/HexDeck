@@ -12,6 +12,7 @@ import com.example.model.BinderOwnershipFilter
 import com.example.model.BotDifficulty
 import com.example.model.BottomTab
 import com.example.model.HorrorCard
+import com.example.model.FriendChatMessage
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
 import com.example.model.TradeHistoryEntry
@@ -24,6 +25,7 @@ import com.example.service.GameService
 import com.example.service.buildPvpSummary
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,6 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -128,6 +132,21 @@ class CryptDeckViewModel(
         .unwrapFirestoreErrors("trade history")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    private val _activeChatFriend = MutableStateFlow<FriendProfile?>(null)
+    val activeChatFriend: StateFlow<FriendProfile?> = _activeChatFriend.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val friendMessages: StateFlow<List<FriendChatMessage>> = _activeChatFriend
+        .flatMapLatest { friend ->
+            val fId = friend?.friendshipId.orEmpty()
+            if (fId.isBlank() || friend?.status != "ACTIVE") {
+                flowOf(emptyList())
+            } else {
+                gameService.observeFriendMessages(fId).unwrapFirestoreErrors("friend chat")
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     // Session-scoped pull history. It starts empty for every signed-in UID and is only
     // populated when this account actually opens a pack; the UI must never use the
     // global catalog as a fake recent-pulls source.
@@ -177,7 +196,15 @@ class CryptDeckViewModel(
 
     init {
         viewModelScope.launch {
-            gameService.ensureInitialized().onFailure { err ->
+            gameService.ensureInitialized()
+                .onSuccess {
+                    gameService.settleCompletedSellerTrades().onSuccess { count ->
+                        if (count > 0) {
+                            _messages.tryEmit("Settled $count completed friend trade(s)!")
+                        }
+                    }
+                }
+                .onFailure { err ->
                 val firestoreError = generateSequence(err) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
@@ -572,8 +599,34 @@ class CryptDeckViewModel(
     fun blockFriend(friendId: String) {
         viewModelScope.launch {
             gameService.blockFriend(friendId)
-                .onSuccess { _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.") }
+                .onSuccess {
+                    if (_activeChatFriend.value?.id == friendId) {
+                        _activeChatFriend.value = null
+                    }
+                    _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.")
+                }
                 .onFailure { _messages.tryEmit(it.message ?: "Could not block friend.") }
         }
+    }
+
+    fun openFriendChat(friend: FriendProfile) {
+        _activeChatFriend.value = friend
+    }
+
+    fun closeFriendChat() {
+        _activeChatFriend.value = null
+    }
+
+    fun sendFriendMessage(text: String) {
+        val friendshipId = _activeChatFriend.value?.friendshipId.orEmpty()
+        if (friendshipId.isBlank()) return
+        viewModelScope.launch {
+            gameService.sendFriendMessage(friendshipId, text)
+                .onFailure { _messages.tryEmit(it.message ?: "Could not send message.") }
+        }
+    }
+
+    fun notifyMessage(message: String) {
+        _messages.tryEmit(message)
     }
 }
