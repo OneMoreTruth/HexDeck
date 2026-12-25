@@ -38,20 +38,20 @@ import androidx.compose.ui.unit.sp
 import com.example.config.PackOpeningConfig
 import com.example.model.PackTier
 import com.example.model.formatCount
-import com.example.ui.theme.AgedBrass
-import com.example.ui.theme.AntiqueBronze
+import com.example.ui.theme.AntiqueBorder
+import com.example.ui.theme.BloodRed
 import com.example.ui.theme.BurgundyContainer
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.DeepBurgundy
 import com.example.ui.theme.HexBackground
 import com.example.ui.theme.HexCharcoal
 import com.example.ui.theme.HexSurface
 import com.example.ui.theme.MutedParchment
+import com.example.ui.theme.PirataOneFontFamily
+import com.example.ui.theme.TarnishedGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 /**
- * Editorial CrownCards-inspired hero card showcasing a featured booster pack on Home & Market.
+ * Editorial gothic hero card showcasing a featured booster pack on Market.
  */
 @Composable
 fun FeaturedPackCard(
@@ -65,7 +65,7 @@ fun FeaturedPackCard(
     testTag: String = "featured_pack_card",
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(HexDeckTokens.LargeCardCorner)
+    val shape = RoundedCornerShape(HexDeckTokens.PanelCorner)
     val currencyLabel = when {
         tier.isGemsOnly -> "${formatCount(tier.cost)} GEMS"
         tier.usesShards -> "${formatCount(tier.cost)} SHARDS"
@@ -80,7 +80,7 @@ fun FeaturedPackCard(
                 Brush.linearGradient(
                     listOf(
                         tier.accentColor.copy(alpha = 0.22f),
-                        BurgundyContainer.copy(alpha = 0.45f),
+                        BurgundyContainer.copy(alpha = 0.55f),
                         HexSurface,
                         HexCharcoal
                     )
@@ -89,7 +89,7 @@ fun FeaturedPackCard(
             .border(
                 width = 1.dp,
                 brush = Brush.linearGradient(
-                    listOf(AgedBrass.copy(alpha = 0.7f), tier.accentColor.copy(alpha = 0.3f), AntiqueBronze.copy(alpha = 0.55f))
+                    listOf(TarnishedGold.copy(alpha = 0.72f), tier.accentColor.copy(alpha = 0.3f), AntiqueBorder)
                 ),
                 shape = shape
             )
@@ -110,13 +110,13 @@ fun FeaturedPackCard(
                     .rotate(-2.5f)
                     .shadow(
                         elevation = 18.dp,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(HexDeckTokens.TileCorner),
                         ambientColor = tier.accentColor,
                         spotColor = tier.accentColor
                     )
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
                     .background(HexBackground)
-                    .border(1.dp, AgedBrass.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                    .border(1.dp, TarnishedGold.copy(alpha = 0.55f), RoundedCornerShape(HexDeckTokens.TileCorner))
             ) {
                 Image(
                     painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
@@ -135,7 +135,7 @@ fun FeaturedPackCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StatusPill(label = eyebrow, color = AgedBrass)
+                    StatusPill(label = eyebrow, color = TarnishedGold)
                     StatusPill(label = currencyLabel, color = MutedParchment)
                 }
 
@@ -144,7 +144,7 @@ fun FeaturedPackCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = CinzelFontFamily,
+                        fontFamily = PirataOneFontFamily,
                         color = TextPrimary
                     )
                 )
@@ -180,8 +180,8 @@ fun FeaturedPackCard(
                         text = ctaLabel,
                         onClick = onPrimaryAction,
                         icon = if (tier.isGemsOnly) Icons.Default.Schedule else Icons.Default.Style,
-                        containerColor = if (tier.isGemsOnly) HexSurface else DeepBurgundy,
-                        contentColor = if (tier.isGemsOnly) AgedBrass else TextPrimary,
+                        containerColor = if (tier.isGemsOnly) HexSurface else BloodRed,
+                        contentColor = if (tier.isGemsOnly) TarnishedGold else TextPrimary,
                         modifier = Modifier
                             .weight(1.35f)
                             .testTag("${testTag}_primary_cta")
@@ -190,7 +190,7 @@ fun FeaturedPackCard(
                         SecondaryActionButton(
                             text = secondaryLabel,
                             onClick = onSecondaryAction,
-                            borderColor = AntiqueBronze.copy(alpha = 0.45f),
+                            borderColor = AntiqueBorder,
                             modifier = Modifier
                                 .weight(0.95f)
                                 .testTag("${testTag}_secondary_cta")

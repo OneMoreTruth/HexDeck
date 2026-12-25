@@ -41,16 +41,16 @@ import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
 import com.example.model.PackTier
 import com.example.model.Rarity
-import com.example.ui.theme.AshGray
-import com.example.ui.theme.BoneWhite
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.CoinGold
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.CryptSurface
-import com.example.ui.theme.Obsidian
-import com.example.ui.theme.RarityLegendaryGold
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
+import com.example.ui.theme.HexBackground
+import com.example.ui.theme.HexBorder
+import com.example.ui.theme.HexSurface
+import com.example.ui.theme.PirataOneFontFamily
 import com.example.ui.theme.ShardViolet
-import com.example.ui.theme.ZincBorder
+import com.example.ui.theme.TarnishedGold
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
 /**
  * Per-pack pre-purchase Drop Rates & Store Transparency modal.
@@ -61,11 +61,10 @@ fun PackDropRatesDialog(
     tier: PackTier,
     onDismiss: () -> Unit
 ) {
-    val rates = tier.dropRates
-
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = CryptSurface,
+        containerColor = HexSurface,
+        shape = RoundedCornerShape(HexDeckTokens.PanelCorner),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -78,7 +77,10 @@ fun PackDropRatesDialog(
                 )
                 Text(
                     text = tier.title,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = CinzelFontFamily)
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = PirataOneFontFamily,
+                        color = TextPrimary
+                    )
                 )
             }
         },
@@ -91,15 +93,15 @@ fun PackDropRatesDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Obsidian)
-                        .border(1.dp, tier.accentColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
+                        .background(HexBackground)
+                        .border(1.dp, tier.accentColor.copy(alpha = 0.45f), RoundedCornerShape(HexDeckTokens.TileCorner))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "${tier.cardCount} cards · ${tier.guaranteeText}",
-                        style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary, fontWeight = FontWeight.Bold)
                     )
                     Text(
                         text = "Pool Focus: ${tier.poolFocus}",
@@ -107,20 +109,19 @@ fun PackDropRatesDialog(
                     )
                     Text(
                         text = tier.oddsDisclosure,
-                        style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp)
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 11.sp)
                     )
                 }
 
                 Text(
                     text = "RARITY PROBABILITIES",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = AshGray,
+                        color = TextSecondary,
                         letterSpacing = 1.2.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Rarity.entries.forEach { rarity ->
-                    val pct = rates[rarity] ?: 0.0
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,20 +141,25 @@ fun PackDropRatesDialog(
                             )
                         }
                         Text(
-                            text = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%",
-                            style = MaterialTheme.typography.labelLarge.copy(color = BoneWhite)
+                            text = AppConfig.formatRarityDropRate(rarity, tier.id),
+                            style = MaterialTheme.typography.labelLarge.copy(color = TextPrimary)
                         )
                     }
                 }
 
+                Text(
+                    text = "Cursed cards are the rarest tier in HexDeck with an exact 1 in 3,000 (0.033%) chance per card draw across all packs.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = Rarity.CURSED.color, fontSize = 11.sp)
+                )
+
                 if (tier.guaranteedRarePlus) {
                     Text(
-                        text = "Final slot guarantee: draws strictly from Rare (69.2%), Ultra Rare (24.6%), or Legendary (6.2%).",
-                        style = MaterialTheme.typography.bodySmall.copy(color = CrimsonPrimary, fontSize = 11.sp)
+                        text = "Final slot guarantee: draws strictly from Rare (69.2%), Ultra Rare (24.6%), or Legendary (6.2%) unless the 1 in 3,000 Cursed anomaly hits.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = BrightCrimson, fontSize = 11.sp)
                     )
                 }
 
-                HorizontalDivider(color = ZincBorder)
+                HorizontalDivider(color = HexBorder)
 
                 Text(
                     text = "DUPLICATE BURN & SHARD RULES",
@@ -165,7 +171,7 @@ fun PackDropRatesDialog(
                 )
                 Text(
                     text = "Extra copies (above 1 owned) can only be burned in the Binder (individually or in bulk) for Soul Shards to buy packs, or traded with accepted friends:",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp)
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 11.sp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Rarity.entries.forEach { rarity ->
@@ -173,10 +179,10 @@ fun PackDropRatesDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(rarity.displayName, style = MaterialTheme.typography.bodySmall.copy(color = AshGray))
+                            Text(rarity.displayName, style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary))
                             Text(
                                 "Burn +${rarity.burnValue} Shards",
-                                style = MaterialTheme.typography.bodySmall.copy(color = BoneWhite)
+                                style = MaterialTheme.typography.bodySmall.copy(color = TextPrimary)
                             )
                         }
                     }
@@ -184,26 +190,26 @@ fun PackDropRatesDialog(
                 if (tier == PackTier.CURSED_FOIL_BUNDLE) {
                     Text(
                         text = "Cursed Foil cushion: each duplicate pulled from this bundle grants +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} bonus Soul Shards.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = CoinGold, fontSize = 11.sp)
+                        style = MaterialTheme.typography.bodySmall.copy(color = TarnishedGold, fontSize = 11.sp)
                     )
                 }
 
                 if (tier.acceptsGems) {
-                    HorizontalDivider(color = ZincBorder)
+                    HorizontalDivider(color = HexBorder)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Obsidian)
-                            .border(1.dp, CoinGold.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
+                            .background(HexBackground)
+                            .border(1.dp, TarnishedGold.copy(alpha = 0.45f), RoundedCornerShape(HexDeckTokens.TileCorner))
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Info, contentDescription = null, tint = CoinGold, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Info, contentDescription = null, tint = TarnishedGold, modifier = Modifier.size(16.dp))
                         Text(
                             text = "Gem option (${tier.gemCost} Gems): ${AppConfig.GEMS_PRICE_DISCLOSURE}.",
-                            style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp)
+                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 11.sp)
                         )
                     }
                 }
@@ -214,7 +220,7 @@ fun PackDropRatesDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("drop_rates_close_button")
             ) {
-                Text("CLOSE", style = MaterialTheme.typography.labelLarge.copy(color = CrimsonPrimary))
+                Text("CLOSE", style = MaterialTheme.typography.labelLarge.copy(color = BrightCrimson))
             }
         }
     )
@@ -230,7 +236,8 @@ fun GemsComingSoonDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = CryptSurface,
+        containerColor = HexSurface,
+        shape = RoundedCornerShape(HexDeckTokens.PanelCorner),
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -241,22 +248,22 @@ fun GemsComingSoonDialog(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(CoinGold.copy(alpha = 0.16f))
-                        .border(1.5.dp, RarityLegendaryGold, CircleShape),
+                        .background(TarnishedGold.copy(alpha = 0.16f))
+                        .border(1.5.dp, TarnishedGold, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = RarityLegendaryGold,
+                        tint = TarnishedGold,
                         modifier = Modifier.size(26.dp)
                     )
                 }
                 Text(
                     text = AppConfig.GEMS_COMING_SOON_TITLE,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = CinzelFontFamily,
-                        color = RarityLegendaryGold
+                        fontFamily = PirataOneFontFamily,
+                        color = TarnishedGold
                     ),
                     textAlign = TextAlign.Center
                 )
@@ -269,28 +276,28 @@ fun GemsComingSoonDialog(
             ) {
                 Text(
                     text = AppConfig.GEMS_COMING_SOON_MESSAGE,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = BoneWhite),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
                     textAlign = TextAlign.Center
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Obsidian)
-                        .border(1.dp, ZincBorder, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
+                        .background(HexBackground)
+                        .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.TileCorner))
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null, tint = CoinGold, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Schedule, contentDescription = null, tint = TarnishedGold, modifier = Modifier.size(16.dp))
                     Text(
                         text = AppConfig.GEMS_PRICE_DISCLOSURE,
-                        style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp)
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 11.sp)
                     )
                 }
                 Text(
                     text = "For now, earn Coins from Battle Arena clashes and Daily Tributes, and burn duplicate cards for Soul Shards.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary),
                     textAlign = TextAlign.Center
                 )
             }
@@ -299,13 +306,13 @@ fun GemsComingSoonDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = CrimsonPrimary,
-                    contentColor = BoneWhite
+                    containerColor = BloodRed,
+                    contentColor = TextPrimary
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
                 modifier = Modifier.testTag("gems_coming_soon_dismiss")
             ) {
-                Text("GOT IT", style = MaterialTheme.typography.labelLarge.copy(color = BoneWhite))
+                Text("GOT IT", style = MaterialTheme.typography.labelLarge.copy(color = TextPrimary))
             }
         }
     )

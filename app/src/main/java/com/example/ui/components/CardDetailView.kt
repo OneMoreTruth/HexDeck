@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,17 +29,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,29 +62,33 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.HorrorCard
 import com.example.model.StatCategory
-import com.example.ui.theme.AgedBrass
-import com.example.ui.theme.AntiqueBronze
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.DeepBurgundy
+import com.example.ui.theme.AntiqueBorder
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
 import com.example.ui.theme.HexBackground
 import com.example.ui.theme.HexBorder
 import com.example.ui.theme.HexCharcoal
 import com.example.ui.theme.HexSurface
-import com.example.ui.theme.MutedParchment
+import com.example.ui.theme.PirataOneFontFamily
 import com.example.ui.theme.ShardViolet
-import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TarnishedGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
- * Full-screen premium card presentation showcase.
- * Preserves full original artwork without redrawing, stretching, or cropping.
+ * Full-screen gothic card presentation showcase.
+ * Preserves full original artwork without glass overlays, redrawing, stretching, or cropping.
+ * Floating back button and burn confirmation sheets use sibling Liquid Glass refraction.
  */
 @Composable
 fun CardDetailView(
     card: HorrorCard,
     cardIndex: Int?,
     ownedQty: Int,
+    isWishlisted: Boolean = false,
+    onToggleWishlist: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onBurnOne: (() -> Unit)? = null,
     onBurnAllDuplicates: (() -> Unit)? = null,
@@ -102,63 +106,45 @@ fun CardDetailView(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        CompositionLocalProvider(LocalLiquidGlassSheetHost provides null) {
         BackHandler(onBack = onDismiss)
+        val detailBackdrop = rememberLayerBackdrop()
+        val matColor = remember(card.id, card.rarity, card.cardNumber) { gothicMatColorFor(card) }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            card.rarity.color.copy(alpha = if (isOwned) 0.16f else 0.05f),
-                            HexBackground,
-                            HexBackground
-                        )
-                    )
-                )
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .background(HexBackground),
             contentAlignment = Alignment.TopCenter
         ) {
-            Column(
+            // Backdrop source layer: scrollable card showcase
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
                     .fillMaxSize()
-            ) {
-                // Floating Liquid Glass Back Control + unboxed title
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    LiquidGlassIconButton(
-                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        onClick = onDismiss,
-                        iconSize = 24.dp,
-                        modifier = Modifier.testTag("card_detail_back_button")
-                    )
-                    Text(
-                        text = if (cardIndex != null) "ARCHIVE #${cardIndex.toString().padStart(3, '0')}" else "CARD DETAIL",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = MutedParchment,
-                            letterSpacing = 1.4.sp
+                    .layerBackdrop(detailBackdrop)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                matColor.copy(alpha = if (isOwned) 0.52f else 0.20f),
+                                HexBackground,
+                                HexBackground
+                            )
                         )
-                    )
-                    Box(modifier = Modifier.size(48.dp))
-                }
-
+                    ),
+                contentAlignment = Alignment.TopCenter
+            ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp)
+                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(start = 20.dp, end = 20.dp, top = 66.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Large Interactive Card Showcase (drag to tilt glare)
+                    // Large Interactive Card Showcase (drag to tilt glare; zero glass over artwork)
                     AnimatedVisibility(
                         visible = true,
                         enter = fadeIn(tween(240)),
@@ -217,8 +203,9 @@ fun CardDetailView(
                             text = card.name,
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.displayMedium.copy(
-                                fontFamily = CinzelFontFamily,
-                                color = if (isOwned) TextPrimary else MutedParchment
+                                fontFamily = PirataOneFontFamily,
+                                fontSize = 32.sp,
+                                color = if (isOwned) TextPrimary else TextSecondary
                             )
                         )
                         Row(
@@ -228,27 +215,27 @@ fun CardDetailView(
                             StatusPill(label = card.category.displayName, color = TextSecondary)
                             StatusPill(
                                 label = if (isOwned) "Owned ×$ownedQty" else "Missing",
-                                color = if (isOwned) AgedBrass else AntiqueBronze
+                                color = TarnishedGold
                             )
-                            StatusPill(label = "${card.totalPower} OVR", color = MutedParchment)
+                            StatusPill(label = "${card.totalPower} OVR", color = TextPrimary)
                         }
                     }
 
-                    // Lore Panel
+                    // Lore Panel (16dp panel, thin antique border)
                     if (card.lore.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(HexDeckTokens.CardCorner))
+                                .clip(RoundedCornerShape(HexDeckTokens.PanelCorner))
                                 .background(HexSurface)
-                                .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.CardCorner))
+                                .border(1.dp, AntiqueBorder.copy(alpha = 0.6f), RoundedCornerShape(HexDeckTokens.PanelCorner))
                                 .padding(16.dp)
                         ) {
                             Text(
                                 text = "“${card.lore}”",
                                 textAlign = TextAlign.Center,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MutedParchment,
+                                    color = TextPrimary.copy(alpha = 0.88f),
                                     fontStyle = FontStyle.Italic,
                                     lineHeight = 20.sp
                                 ),
@@ -257,21 +244,21 @@ fun CardDetailView(
                         }
                     }
 
-                    // Combat Statistics Breakdown
+                    // Combat Statistics Breakdown (16dp panel)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(HexDeckTokens.LargeCardCorner))
+                            .clip(RoundedCornerShape(HexDeckTokens.PanelCorner))
                             .background(HexSurface)
-                            .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.LargeCardCorner))
+                            .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.PanelCorner))
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "COMBAT STATISTICS",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = AgedBrass,
-                                letterSpacing = 1.2.sp
+                                color = TarnishedGold,
+                                letterSpacing = 1.4.sp
                             )
                         )
                         StatCategory.entries.forEach { category ->
@@ -315,49 +302,68 @@ fun CardDetailView(
                         }
                     }
 
-                    // Ask to Trade panel for missing/unowned cards
-                    if (!isOwned && onRequestTrade != null) {
+                    // Ask to Trade & Wishlist panel for missing/unowned cards
+                    if (!isOwned && (onRequestTrade != null || onToggleWishlist != null)) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(HexDeckTokens.LargeCardCorner))
+                                .clip(RoundedCornerShape(HexDeckTokens.PanelCorner))
                                 .background(HexCharcoal)
-                                .border(1.dp, AgedBrass.copy(alpha = 0.45f), RoundedCornerShape(HexDeckTokens.LargeCardCorner))
+                                .border(1.dp, TarnishedGold.copy(alpha = 0.45f), RoundedCornerShape(HexDeckTokens.PanelCorner))
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "Missing from your collection. Ask an accepted friend for ${card.name} directly, or offer a duplicate card in return.",
+                                text = "Missing from your Vault. Add ${card.name} to your Wishlist so friends can see you want it, or ask a friend to trade directly.",
                                 style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary),
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             HorizontalDivider(color = HexBorder)
-                            PrimaryActionButton(
-                                text = "ASK TO TRADE",
-                                onClick = onRequestTrade,
-                                icon = Icons.Default.SwapHoriz,
-                                containerColor = DeepBurgundy,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("card_detail_request_trade")
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (onToggleWishlist != null) {
+                                    SecondaryActionButton(
+                                        text = if (isWishlisted) "WISHLISTED" else "WISHLIST",
+                                        onClick = onToggleWishlist,
+                                        icon = if (isWishlisted) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        borderColor = if (isWishlisted) BrightCrimson else TarnishedGold.copy(alpha = 0.6f),
+                                        contentColor = if (isWishlisted) BrightCrimson else TextPrimary,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("card_detail_wishlist_button")
+                                    )
+                                }
+                                if (onRequestTrade != null) {
+                                    PrimaryActionButton(
+                                        text = "ASK TO TRADE",
+                                        onClick = onRequestTrade,
+                                        icon = Icons.Default.SwapHoriz,
+                                        containerColor = BloodRed,
+                                        modifier = Modifier
+                                            .weight(1.15f)
+                                            .testTag("card_detail_request_trade")
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // Duplicate Burn Actions (when duplicates exist & callbacks provided)
+                    // Duplicate Burn Actions
                     if (duplicateCount > 0 && (onBurnOne != null || onBurnAllDuplicates != null)) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(HexDeckTokens.LargeCardCorner))
+                                .clip(RoundedCornerShape(HexDeckTokens.PanelCorner))
                                 .background(HexCharcoal)
-                                .border(1.dp, ShardViolet.copy(alpha = 0.4f), RoundedCornerShape(HexDeckTokens.LargeCardCorner))
+                                .border(1.dp, ShardViolet.copy(alpha = 0.45f), RoundedCornerShape(HexDeckTokens.PanelCorner))
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "$duplicateCount duplicate${if (duplicateCount == 1) "" else "s"} available. Duplicates can only be burned for Soul Shards to buy packs.",
+                                text = "$duplicateCount duplicate${if (duplicateCount == 1) "" else "s"} available. Burn extras into Soul Shards to buy packs.",
                                 style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary),
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
@@ -383,7 +389,7 @@ fun CardDetailView(
                                     PrimaryActionButton(
                                         text = "BURN $duplicateCount (+${duplicateCount * card.rarity.burnValue})",
                                         onClick = { showBurnAllConfirm = true },
-                                        containerColor = DeepBurgundy,
+                                        containerColor = BloodRed,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("card_detail_burn_all")
@@ -393,67 +399,117 @@ fun CardDetailView(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+
+            // Sibling Floating Liquid Glass Back Bar
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                LiquidGlassFloatingIconButton(
+                    backdrop = detailBackdrop,
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    onClick = onDismiss,
+                    iconSize = 24.dp,
+                    modifier = Modifier.testTag("card_detail_back_button")
+                )
+                Text(
+                    text = if (cardIndex != null) "ARCHIVE #${cardIndex.toString().padStart(3, '0')}" else "CARD DETAIL",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = TarnishedGold,
+                        letterSpacing = 1.6.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+                if (onToggleWishlist != null) {
+                    LiquidGlassFloatingIconButton(
+                        backdrop = detailBackdrop,
+                        icon = if (isWishlisted) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (isWishlisted) "Remove from wishlist" else "Add to wishlist",
+                        tint = if (isWishlisted) BrightCrimson else TextPrimary,
+                        onClick = onToggleWishlist,
+                        iconSize = 21.dp,
+                        modifier = Modifier.testTag("card_detail_top_wishlist_button")
+                    )
+                } else {
+                    Box(modifier = Modifier.size(48.dp))
+                }
+            }
+
+            // Sibling Liquid Glass Burn Confirmation Sheets
+            if (showBurnOneConfirm && onBurnOne != null) {
+                LiquidGlassBottomSheet(
+                    backdrop = detailBackdrop,
+                    title = "Burn Duplicate?",
+                    onDismiss = { showBurnOneConfirm = false }
+                ) {
+                    Text(
+                        text = "Burn 1 duplicate of ${card.name} for +${card.rarity.burnValue} Soul Shards? You will keep ${ownedQty - 1} cop${if (ownedQty - 1 == 1) "y" else "ies"}.",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SecondaryActionButton(
+                            text = "CANCEL",
+                            onClick = { showBurnOneConfirm = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PrimaryActionButton(
+                            text = "BURN (+${card.rarity.burnValue})",
+                            onClick = {
+                                showBurnOneConfirm = false
+                                onBurnOne()
+                            },
+                            containerColor = BloodRed,
+                            modifier = Modifier.weight(1.2f)
+                        )
+                    }
+                }
+            }
+
+            if (showBurnAllConfirm && onBurnAllDuplicates != null) {
+                LiquidGlassBottomSheet(
+                    backdrop = detailBackdrop,
+                    title = "Burn All Duplicates?",
+                    onDismiss = { showBurnAllConfirm = false }
+                ) {
+                    Text(
+                        text = "Burn all $duplicateCount duplicates of ${card.name} for +${duplicateCount * card.rarity.burnValue} Soul Shards? One copy will remain safe in your Vault.",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SecondaryActionButton(
+                            text = "CANCEL",
+                            onClick = { showBurnAllConfirm = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PrimaryActionButton(
+                            text = "BURN ALL",
+                            onClick = {
+                                showBurnAllConfirm = false
+                                onBurnAllDuplicates()
+                            },
+                            containerColor = BloodRed,
+                            modifier = Modifier.weight(1.2f)
+                        )
+                    }
                 }
             }
         }
-    }
-
-    if (showBurnOneConfirm && onBurnOne != null) {
-        AlertDialog(
-            onDismissRequest = { showBurnOneConfirm = false },
-            containerColor = HexSurface,
-            title = { Text("Burn Duplicate?", style = MaterialTheme.typography.headlineMedium) },
-            text = {
-                Text(
-                    "Burn 1 duplicate of ${card.name} for +${card.rarity.burnValue} Soul Shards? You will keep ${ownedQty - 1} cop${if (ownedQty - 1 == 1) "y" else "ies"}.",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBurnOneConfirm = false
-                        onBurnOne()
-                    }
-                ) {
-                    Text("BURN", color = AgedBrass, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBurnOneConfirm = false }) {
-                    Text("CANCEL", color = TextSecondary)
-                }
-            }
-        )
-    }
-
-    if (showBurnAllConfirm && onBurnAllDuplicates != null) {
-        AlertDialog(
-            onDismissRequest = { showBurnAllConfirm = false },
-            containerColor = HexSurface,
-            title = { Text("Burn All Duplicates?", style = MaterialTheme.typography.headlineMedium) },
-            text = {
-                Text(
-                    "Burn all $duplicateCount duplicates of ${card.name} for +${duplicateCount * card.rarity.burnValue} Soul Shards? One copy will remain safe in your collection.",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBurnAllConfirm = false
-                        onBurnAllDuplicates()
-                    }
-                ) {
-                    Text("BURN ALL", color = AgedBrass, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBurnAllConfirm = false }) {
-                    Text("CANCEL", color = TextSecondary)
-                }
-            }
-        )
+        }
     }
 }

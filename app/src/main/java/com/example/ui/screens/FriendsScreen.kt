@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,14 +20,12 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -41,28 +38,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
 import com.example.model.formatCount
-import com.example.ui.components.FitButtonText
-import com.example.ui.theme.AshGray
-import com.example.ui.theme.BoneWhite
-import com.example.ui.theme.CoinGold
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.CryptSurface
-import com.example.ui.theme.Obsidian
+import com.example.ui.components.HexDeckTokens
+import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.SecondaryActionButton
+import com.example.ui.theme.AntiqueBorder
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
+import com.example.ui.theme.BurgundyContainer
+import com.example.ui.theme.HexBackground
+import com.example.ui.theme.HexBorder
+import com.example.ui.theme.HexSurface
+import com.example.ui.theme.PirataOneFontFamily
 import com.example.ui.theme.SuccessEmerald
+import com.example.ui.theme.TarnishedGold
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarningAmber
-import com.example.ui.theme.ZincBorder
 
 @Composable
 fun FriendsScreen(
@@ -75,6 +78,9 @@ fun FriendsScreen(
     onBlock: (String) -> Unit,
     onClaimMilestone: () -> Unit,
     onOpenTradeTab: () -> Unit,
+    onViewFriendBinder: (FriendProfile) -> Unit = {},
+    onGiftFriend: (FriendProfile) -> Unit = {},
+    contentBottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     var friendCode by remember { mutableStateOf("") }
@@ -91,27 +97,40 @@ fun FriendsScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("friends_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 14.dp,
+            bottom = 14.dp + contentBottomPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Friends", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    "Only accepted friends can send or receive card trades.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                    "Inner Circle",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = PirataOneFontFamily,
+                        color = TextPrimary,
+                        fontSize = 26.sp
+                    )
+                )
+                Text(
+                    "Accepted friends can view each other's Vault & Wishlist and send card trades.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                 )
             }
         }
 
-        // Unique Friend Code card with Copy button
+        // Unique Friend Code panel (16dp panel)
         item {
+            val panelShape = RoundedCornerShape(HexDeckTokens.PanelCorner)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CryptSurface)
-                    .border(1.dp, CoinGold.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                    .clip(panelShape)
+                    .background(HexSurface)
+                    .border(1.dp, TarnishedGold.copy(alpha = 0.6f), panelShape)
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -119,20 +138,20 @@ fun FriendsScreen(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         "YOUR UNIQUE FRIEND CODE",
-                        style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+                        style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary, letterSpacing = 1.sp)
                     )
                     Text(
                         text = ownFriendCode.ifBlank { "Generating code..." },
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            color = CoinGold,
-                            fontWeight = FontWeight.Bold,
+                            fontFamily = PirataOneFontFamily,
+                            color = TarnishedGold,
                             letterSpacing = 1.5.sp
                         )
                     )
                     Text(
                         if (copiedBanner) "Copied to clipboard!" else "Share this code so friends can add you.",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (copiedBanner) SuccessEmerald else AshGray
+                            color = if (copiedBanner) SuccessEmerald else TextSecondary
                         )
                     )
                 }
@@ -149,28 +168,29 @@ fun FriendsScreen(
                     Icon(
                         imageVector = if (copiedBanner) Icons.Default.CheckCircle else Icons.Default.ContentCopy,
                         contentDescription = "Copy friend code",
-                        tint = if (copiedBanner) SuccessEmerald else CoinGold,
+                        tint = if (copiedBanner) SuccessEmerald else TarnishedGold,
                         modifier = Modifier.size(22.dp)
                     )
                 }
             }
         }
 
-        // 5-Friend Milestone Reward card (+1,000 Coins)
+        // 5-Friend Milestone Reward panel
         item {
+            val panelShape = RoundedCornerShape(HexDeckTokens.PanelCorner)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(panelShape)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF2B2112), CryptSurface)
+                            colors = listOf(BurgundyContainer.copy(alpha = 0.55f), HexSurface)
                         )
                     )
                     .border(
                         width = 1.dp,
-                        color = if (canClaimMilestone) CoinGold else CoinGold.copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(14.dp)
+                        color = if (canClaimMilestone) TarnishedGold else AntiqueBorder.copy(alpha = 0.6f),
+                        shape = panelShape
                     )
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -184,24 +204,24 @@ fun FriendsScreen(
                         Icon(
                             imageVector = if (friendMilestoneClaimed) Icons.Default.CheckCircle else Icons.Default.CardGiftcard,
                             contentDescription = null,
-                            tint = if (friendMilestoneClaimed) SuccessEmerald else CoinGold,
+                            tint = if (friendMilestoneClaimed) SuccessEmerald else TarnishedGold,
                             modifier = Modifier.size(22.dp)
                         )
                         Column {
                             Text(
                                 "Friend Milestone Reward",
-                                style = MaterialTheme.typography.titleMedium.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
+                                style = MaterialTheme.typography.titleMedium.copy(color = TextPrimary, fontWeight = FontWeight.Bold)
                             )
                             Text(
                                 "Add $target friends to earn ${formatCount(rewardCoins)} Coins",
-                                style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                             )
                         }
                     }
                     Text(
                         "${activeFriends.size.coerceAtMost(target)} / $target",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = if (friendMilestoneClaimed) SuccessEmerald else CoinGold,
+                            color = if (friendMilestoneClaimed) SuccessEmerald else TarnishedGold,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -211,10 +231,10 @@ fun FriendsScreen(
                     progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
+                        .height(7.dp)
                         .clip(RoundedCornerShape(4.dp)),
-                    color = if (friendMilestoneClaimed) SuccessEmerald else CoinGold,
-                    trackColor = Obsidian
+                    color = if (friendMilestoneClaimed) SuccessEmerald else TarnishedGold,
+                    trackColor = HexBackground
                 )
 
                 when {
@@ -225,30 +245,21 @@ fun FriendsScreen(
                         )
                     }
                     canClaimMilestone -> {
-                        Button(
+                        PrimaryActionButton(
+                            text = "CLAIM +${formatCount(rewardCoins)} COINS",
                             onClick = onClaimMilestone,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            containerColor = TarnishedGold,
+                            contentColor = HexBackground,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("claim_friend_milestone_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CoinGold, contentColor = Obsidian)
-                        ) {
-                            FitButtonText(
-                                text = "CLAIM +${formatCount(rewardCoins)} COINS",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    color = Obsidian,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
+                                .testTag("claim_friend_milestone_button")
+                        )
                     }
                     else -> {
                         val left = (target - activeFriends.size).coerceAtLeast(1)
                         Text(
                             "Add $left more friend${if (left == 1) "" else "s"} to unlock +${formatCount(rewardCoins)} Coins.",
-                            style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                            style = MaterialTheme.typography.bodySmall.copy(color = TarnishedGold)
                         )
                     }
                 }
@@ -268,37 +279,33 @@ fun FriendsScreen(
                     label = { Text("Enter friend code") },
                     placeholder = { Text("CRYPT-XXXXXX") },
                     singleLine = true,
+                    shape = RoundedCornerShape(HexDeckTokens.TileCorner),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("friend_code_input"),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CrimsonPrimary,
-                        unfocusedBorderColor = ZincBorder,
-                        focusedTextColor = BoneWhite,
-                        unfocusedTextColor = BoneWhite,
-                        focusedLabelColor = CrimsonPrimary,
-                        unfocusedLabelColor = AshGray,
-                        cursorColor = CrimsonPrimary
+                        focusedBorderColor = BrightCrimson,
+                        unfocusedBorderColor = HexBorder,
+                        focusedContainerColor = HexSurface,
+                        unfocusedContainerColor = HexSurface,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedLabelColor = BrightCrimson,
+                        unfocusedLabelColor = TextSecondary,
+                        cursorColor = BrightCrimson
                     )
                 )
-                Button(
+                PrimaryActionButton(
+                    text = "ADD",
                     onClick = {
                         onSendRequest(friendCode.trim())
                         friendCode = ""
                     },
                     enabled = friendCode.isNotBlank(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .height(54.dp)
-                        .testTag("add_friend_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-                ) {
-                    FitButtonText(
-                        text = "ADD",
-                        style = MaterialTheme.typography.labelLarge.copy(color = BoneWhite)
-                    )
-                }
+                    containerColor = BloodRed,
+                    height = 54.dp,
+                    modifier = Modifier.testTag("add_friend_button")
+                )
             }
         }
 
@@ -306,7 +313,7 @@ fun FriendsScreen(
         item {
             Text(
                 "REQUESTS (${requests.size})",
-                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+                style = MaterialTheme.typography.labelSmall.copy(color = TarnishedGold, letterSpacing = 1.2.sp)
             )
         }
 
@@ -314,18 +321,19 @@ fun FriendsScreen(
             item {
                 Text(
                     "No pending friend requests.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                 )
             }
         } else {
             items(requests, key = { it.id }) { request ->
+                val rowShape = RoundedCornerShape(HexDeckTokens.TileCorner)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CryptSurface)
-                        .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
-                        .padding(10.dp),
+                        .clip(rowShape)
+                        .background(HexSurface)
+                        .border(1.dp, HexBorder, rowShape)
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -334,38 +342,26 @@ fun FriendsScreen(
                             request.senderName,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
+                            style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary)
                         )
                         Text(
                             request.senderCode,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
+                            style = MaterialTheme.typography.bodySmall.copy(color = TarnishedGold)
                         )
                     }
-                    Button(
+                    PrimaryActionButton(
+                        text = "ACCEPT",
                         onClick = { onRespond(request.id, true) },
-                        modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-                    ) {
-                        FitButtonText(
-                            text = "ACCEPT",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite),
-                            minFontSize = 8.5.sp
-                        )
-                    }
-                    OutlinedButton(
+                        containerColor = BloodRed,
+                        height = 48.dp
+                    )
+                    SecondaryActionButton(
+                        text = "DECLINE",
                         onClick = { onRespond(request.id, false) },
-                        modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                    ) {
-                        FitButtonText(
-                            text = "DECLINE",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, color = BoneWhite),
-                            minFontSize = 8.5.sp
-                        )
-                    }
+                        height = 48.dp
+                    )
                 }
             }
         }
@@ -375,81 +371,106 @@ fun FriendsScreen(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 "YOUR FRIENDS (${activeFriends.size})",
-                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
+                style = MaterialTheme.typography.labelSmall.copy(color = TarnishedGold, letterSpacing = 1.2.sp)
             )
         }
 
         if (activeFriends.isEmpty()) {
             item {
+                val emptyShape = RoundedCornerShape(HexDeckTokens.TileCorner)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CryptSurface)
-                        .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
+                        .clip(emptyShape)
+                        .background(HexSurface)
+                        .border(1.dp, HexBorder, emptyShape)
                         .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.People, contentDescription = null, tint = AshGray, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Default.People, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(30.dp))
                     Text(
                         "No accepted friends yet",
-                        style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
+                        style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary)
                     )
                     Text(
                         "Share your code above or enter a friend's code to unlock trading and earn ${formatCount(rewardCoins)} bonus Coins at $target friends.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
                     )
                 }
             }
         } else {
             items(activeFriends, key = { it.id }) { friend ->
-                Row(
+                val rowShape = RoundedCornerShape(HexDeckTokens.TileCorner)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CryptSurface)
-                        .border(1.dp, ZincBorder, RoundedCornerShape(12.dp))
+                        .clip(rowShape)
+                        .background(HexSurface)
+                        .border(1.dp, HexBorder, rowShape)
                         .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            friend.name,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite)
-                        )
-                        Text(
-                            friend.friendCode,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(color = CoinGold)
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onOpenTradeTab,
-                        modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoinGold)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        FitButtonText(
-                            text = "TRADE",
-                            style = MaterialTheme.typography.labelLarge.copy(color = CoinGold, fontSize = 10.5.sp),
-                            minFontSize = 8.5.sp
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { onBlock(friend.id) },
-                        modifier = Modifier.height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                    ) {
-                        FitButtonText(
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                friend.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary)
+                            )
+                            Text(
+                                friend.friendCode,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall.copy(color = TarnishedGold)
+                            )
+                        }
+                        SecondaryActionButton(
                             text = "BLOCK",
-                            style = MaterialTheme.typography.labelLarge.copy(color = WarningAmber, fontSize = 10.5.sp),
-                            minFontSize = 8.5.sp
+                            borderColor = WarningAmber.copy(alpha = 0.5f),
+                            contentColor = WarningAmber,
+                            onClick = { onBlock(friend.id) },
+                            height = 48.dp
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PrimaryActionButton(
+                            text = "BINDER",
+                            icon = Icons.Default.Style,
+                            containerColor = BloodRed,
+                            onClick = { onViewFriendBinder(friend) },
+                            height = 48.dp,
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("friend_view_binder_${friend.id}")
+                        )
+                        SecondaryActionButton(
+                            text = "GIFT",
+                            icon = Icons.Default.CardGiftcard,
+                            borderColor = SuccessEmerald.copy(alpha = 0.65f),
+                            contentColor = SuccessEmerald,
+                            onClick = { onGiftFriend(friend) },
+                            height = 48.dp,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("friend_gift_${friend.id}")
+                        )
+                        SecondaryActionButton(
+                            text = "TRADE",
+                            icon = Icons.Default.SwapHoriz,
+                            borderColor = TarnishedGold.copy(alpha = 0.6f),
+                            contentColor = TarnishedGold,
+                            onClick = onOpenTradeTab,
+                            height = 48.dp,
+                            modifier = Modifier.weight(0.95f)
                         )
                     }
                 }

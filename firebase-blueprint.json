@@ -13,8 +13,17 @@
         "wins": { "type": "integer", "description": "Total battle wins." },
         "losses": { "type": "integer", "description": "Total battle losses." },
         "packsOpened": { "type": "integer", "description": "Total packs opened." },
-        "freePacks": { "type": "integer", "description": "Remaining free starter packs (new accounts start with 5)." },
+        "freePacks": { "type": "integer", "description": "Remaining free starter/reward Crypt Packs (new accounts start with 5; level-ups award additional Crypt Packs)." },
         "lastTimedPackClaimAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp of last 4-hour timed free pack claim." },
+        "friendMilestoneClaimed": { "type": "boolean", "description": "Whether the one-time 5-friend coin milestone reward was claimed." },
+        "xp": { "type": "integer", "description": "Total account progression XP earned across packs, battles, trades, collection discoveries, and challenges." },
+        "level": { "type": "integer", "description": "Current account progression level (starts at 1)." },
+        "tradesCompleted": { "type": "integer", "description": "Total friend trades completed." },
+        "cardsBurned": { "type": "integer", "description": "Total duplicate cards burned for Soul Shards." },
+        "claimedChallengeIds": { "type": "array", "items": { "type": "string" }, "description": "IDs of claimed account progression challenges." },
+        "giftDayKey": { "type": "string", "description": "UTC date key (YYYY-MM-DD) for daily friend gifting limits." },
+        "dailyCardsGifted": { "type": "integer", "description": "Cards gifted to friends on giftDayKey (max 5 per day)." },
+        "dailyCoinsGifted": { "type": "integer", "description": "Coins gifted to friends on giftDayKey (max 600 per day)." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
@@ -31,15 +40,37 @@
       },
       "required": ["cardId", "quantity", "updatedAt"]
     },
+    "WishlistCard": {
+      "title": "WishlistCard",
+      "description": "A horror card wishlisted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "cardId": { "type": "string", "description": "Catalog card document ID." },
+        "addedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["cardId", "addedAt"]
+    },
+    "FriendBinder": {
+      "title": "FriendBinder",
+      "description": "Single-document Vault and Wishlist snapshot synced by the owner and readable via get only by owner or accepted active friends.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "cards": { "type": "object", "description": "Map of cardId to positive owned quantity." },
+        "wishlist": { "type": "array", "items": { "type": "string" }, "description": "List of wishlisted card IDs." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "cards", "wishlist", "updatedAt"]
+    },
     "CardDefinition": {
       "title": "CardDefinition",
       "description": "Trading card catalog item managed server-side or via console.",
       "type": "object",
       "properties": {
         "slug": { "type": "string" },
-        "cardNumber": { "type": "integer", "description": "Authoritative roster card number (1-130)." },
+        "cardNumber": { "type": "integer", "description": "Authoritative roster card number (1-131)." },
         "name": { "type": "string" },
-        "rarity": { "type": "string", "enum": ["common", "uncommon", "rare", "ultra_rare", "legendary"] },
+        "rarity": { "type": "string", "enum": ["common", "uncommon", "rare", "ultra_rare", "legendary", "cursed"] },
         "category": { "type": "string", "enum": ["public_domain", "folklore", "original"] },
         "pullWeight": { "type": "number", "description": "Base rarity pull weight." },
         "imageUrl": { "type": "string" },
@@ -70,21 +101,43 @@
         "wantedCardId": { "type": "string" },
         "wantedCoins": { "type": "integer" },
         "targetFriendCode": { "type": "string" },
-        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED", "CANCELLED"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED", "CANCELLED", "DECLINED"] },
         "buyerId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
       "required": ["sellerId", "sellerName", "sellerCode", "offeredCardId", "status", "createdAt", "updatedAt"]
     },
+    "FriendGift": {
+      "title": "FriendGift",
+      "description": "Card or coin gift sent exclusively between accepted active friends subject to daily caps (5 cards/day, 600 coins/day).",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderCode": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "recipientCode": { "type": "string" },
+        "friendshipId": { "type": "string" },
+        "giftType": { "type": "string", "enum": ["CARD", "COINS"] },
+        "cardId": { "type": "string" },
+        "coins": { "type": "integer" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "CLAIMED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "senderCode", "recipientId", "recipientName", "recipientCode", "friendshipId", "giftType", "status", "createdAt", "updatedAt"]
+    },
     "BattleMatch": {
       "title": "BattleMatch",
-      "description": "Real-time online PvP battle match between two authenticated players (public matchmaking or private friend room code).",
+      "description": "Real-time 6-card, 5-round turn-based online PvP battle match between two authenticated players.",
       "type": "object",
       "properties": {
         "mode": { "type": "string", "enum": ["PUBLIC", "FRIEND"] },
         "roomCode": { "type": "string", "description": "Short uppercase room code for joining private duels or labeling public matches." },
-        "status": { "type": "string", "enum": ["WAITING", "RESOLVED", "CANCELLED"] },
+        "status": { "type": "string", "enum": ["WAITING", "IN_PROGRESS", "RESOLVED", "CANCELLED"] },
         "hostId": { "type": "string" },
         "hostName": { "type": "string" },
         "hostCode": { "type": "string" },
@@ -94,10 +147,12 @@
         "guestName": { "type": "string" },
         "guestCode": { "type": "string" },
         "guestDeck": { "type": "array", "items": { "type": "string" } },
+        "hostMoves": { "type": "array", "items": { "type": "string" } },
+        "guestMoves": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["mode", "roomCode", "status", "hostId", "hostName", "hostCode", "hostDeck", "categories", "createdAt", "updatedAt"]
+      "required": ["mode", "roomCode", "status", "hostId", "hostName", "hostCode", "hostDeck", "categories", "hostMoves", "guestMoves", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -107,7 +162,15 @@
     },
     "/users/{userId}/collection/{cardId}": {
       "schema": { "$ref": "OwnedCard" },
-      "description": "Per-user owned card quantities."
+      "description": "Per-user owned card quantities (strictly owner-only)."
+    },
+    "/users/{userId}/wishlist/{cardId}": {
+      "schema": { "$ref": "WishlistCard" },
+      "description": "Per-user wishlisted card IDs (strictly owner-only)."
+    },
+    "/friend_binders/{userId}": {
+      "schema": { "$ref": "FriendBinder" },
+      "description": "Single-document Vault and Wishlist snapshot synced by owner and readable via single-doc get by accepted active friends."
     },
     "/cards/{cardId}": {
       "schema": { "$ref": "CardDefinition" },
@@ -116,6 +179,10 @@
     "/trade_listings/{listingId}": {
       "schema": { "$ref": "TradeListing" },
       "description": "Active marketplace and direct friend trade listings."
+    },
+    "/friend_gifts/{giftId}": {
+      "schema": { "$ref": "FriendGift" },
+      "description": "Friend-to-friend card and coin gifts capped at 5 cards/day and 600 coins/day."
     },
     "/battle_matches/{matchId}": {
       "schema": { "$ref": "BattleMatch" },

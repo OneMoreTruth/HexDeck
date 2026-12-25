@@ -16,6 +16,8 @@ import com.example.ui.theme.DeepBurgundy
 import com.example.ui.theme.MutedParchment
 import com.example.ui.theme.RarityCommonBorder
 import com.example.ui.theme.RarityCommonSecondary
+import com.example.ui.theme.RarityCursedCrimson
+import com.example.ui.theme.RarityCursedVoid
 import com.example.ui.theme.RarityLegendaryGold
 import com.example.ui.theme.RarityRareColor
 import com.example.ui.theme.RarityRareSecondary
@@ -106,6 +108,24 @@ fun getRarityGlowSpec(rarity: Rarity): RarityGlowSpec = when (rarity) {
         secondaryMaxGlowAlpha = 0.44f,
         pulseDurationMs = 1900,
         shimmerDurationMs = 3000,
+        hasEdgeGlints = true,
+        triggersRevealBurst = true
+    )
+    Rarity.CURSED -> RarityGlowSpec(
+        borderColor = RarityCursedCrimson,
+        secondaryBorderColor = RarityCursedVoid,
+        glowColor = RarityCursedCrimson,
+        minGlowRadius = 20.dp,
+        maxGlowRadius = 30.dp,
+        minGlowAlpha = 0.52f,
+        maxGlowAlpha = 0.78f,
+        secondaryGlowColor = RarityCursedVoid,
+        secondaryMinGlowRadius = 28.dp,
+        secondaryMaxGlowRadius = 40.dp,
+        secondaryMinGlowAlpha = 0.42f,
+        secondaryMaxGlowAlpha = 0.64f,
+        pulseDurationMs = 1450,
+        shimmerDurationMs = 2200,
         hasEdgeGlints = true,
         triggersRevealBurst = true
     )

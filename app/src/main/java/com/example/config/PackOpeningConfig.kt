@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.model.Rarity
 import com.example.ui.theme.RarityCommonColor
+import com.example.ui.theme.RarityCursedAsh
+import com.example.ui.theme.RarityCursedCrimson
+import com.example.ui.theme.RarityCursedVoid
 import com.example.ui.theme.RarityLegendaryGold
 import com.example.ui.theme.RarityRareColor
 import com.example.ui.theme.RarityUltraRareColor
@@ -29,14 +32,15 @@ object PackOpeningConfig {
     const val TEAR_COMPLETE_THRESHOLD: Float = 0.72f
 
     // Stage timing constants (ms)
-    const val RIP_SLICE_DURATION_MS: Int = 520
-    const val LIGHT_LEAK_SURGE_MS: Int = 620
-    const val CARD_EXTRACT_MS: Int = 640
-    const val SHAKE_DURATION_MS: Int = 460
-    const val SPECULAR_SWEEP_MS: Int = 3400
+    const val ARRIVAL_SPIN_DURATION_MS: Int = 620
+    const val RIP_SLICE_DURATION_MS: Int = 560
+    const val LIGHT_LEAK_SURGE_MS: Int = 680
+    const val CARD_EXTRACT_MS: Int = 720
+    const val SHAKE_DURATION_MS: Int = 480
+    const val SPECULAR_SWEEP_MS: Int = 3200
 
-    /** Maximum 3D tilt angle (degrees) when inspecting/dragging the sealed pack. */
-    const val MAX_TILT_DEGREES: Float = 16f
+    /** Maximum 3D pitch angle (degrees) when inspecting/tilting the sealed pack. */
+    const val MAX_TILT_DEGREES: Float = 24f
 }
 
 data class RarityLightLeakSpec(
@@ -75,6 +79,12 @@ fun getRarityLightLeakSpec(rarity: Rarity): RarityLightLeakSpec = when (rarity) 
         primaryColor = RarityLegendaryGold,
         secondaryColor = RarityRareColor,
         coreColor = Color(0xFFFFFBEB),
+        shouldShake = true
+    )
+    Rarity.CURSED -> RarityLightLeakSpec(
+        primaryColor = RarityCursedCrimson,
+        secondaryColor = RarityCursedVoid,
+        coreColor = RarityCursedAsh,
         shouldShake = true
     )
 }

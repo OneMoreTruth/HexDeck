@@ -22,9 +22,11 @@ object AppConfig {
     const val DAILY_LOGIN_REWARD_COINS = 300
     const val DAILY_LOGIN_COOLDOWN_MS = 24L * 60L * 60L * 1000L
 
-    // Friends milestone reward
+    // Friends milestone reward & daily friend gifting limits
     const val FRIEND_MILESTONE_TARGET = 5
     const val FRIEND_MILESTONE_REWARD_COINS = 1000
+    const val MAX_DAILY_GIFT_CARDS = 5
+    const val MAX_DAILY_GIFT_COINS = 600
 
     // High-stakes pack pricing & sizes
     const val STANDARD_PACK_COST = 1000
@@ -53,9 +55,15 @@ object AppConfig {
     const val BATTLE_NIGHTMARE_LOSS_COINS = 50
     const val BATTLE_PVP_WIN_COINS = 220
     const val BATTLE_PVP_LOSS_COINS = 55
-    const val BATTLE_DECK_SIZE = 3
+    const val BATTLE_DECK_SIZE = 6
+    const val BATTLE_ROUNDS = 5
 
-    // Exact base rarity drop rates (sum = 100.0%)
+    // Exact 1-in-3,000 odds for the rarest card tier (CURSED) on every card draw across all packs
+    const val CURSED_PULL_WEIGHT = 1
+    const val CURSED_PULL_DENOMINATOR = 3000
+    const val CURSED_DROP_RATE_PERCENT = 100.0 / CURSED_PULL_DENOMINATOR.toDouble()
+
+    // Exact base rarity drop rates for standard tiers (sum = 100.0%)
     val RARITY_DROP_RATES: Map<Rarity, Double> = mapOf(
         Rarity.COMMON to 65.0,
         Rarity.UNCOMMON to 22.0,
@@ -86,13 +94,30 @@ object AppConfig {
         else -> RARITY_DROP_RATES
     }
 
+    fun formatRarityDropRate(rarity: Rarity, packId: String? = null): String {
+        if (rarity == Rarity.CURSED) {
+            return "1 in 3,000 (0.033%)"
+        }
+        val pct = if (packId != null) dropRatesForPack(packId)[rarity] ?: 0.0 else rarity.dropRatePercent
+        return if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%"
+    }
+
+    fun formatCompactRarityDropRate(rarity: Rarity, packId: String? = null): String {
+        if (rarity == Rarity.CURSED) {
+            return "1/3K"
+        }
+        val pct = if (packId != null) dropRatesForPack(packId)[rarity] ?: 0.0 else rarity.dropRatePercent
+        return if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%"
+    }
+
     // Lower duplicate Soul Shard burn values so Common/Uncommon duplicates don't rush Reliquary packs
     val RARITY_BURN_VALUES: Map<Rarity, Int> = mapOf(
         Rarity.COMMON to 5,
         Rarity.UNCOMMON to 12,
         Rarity.RARE to 40,
         Rarity.ULTRA_RARE to 120,
-        Rarity.LEGENDARY to 300
+        Rarity.LEGENDARY to 300,
+        Rarity.CURSED to 750
     )
 
     // Higher-stakes Soul Shard crafting costs
@@ -101,7 +126,8 @@ object AppConfig {
         Rarity.UNCOMMON to 100,
         Rarity.RARE to 280,
         Rarity.ULTRA_RARE to 750,
-        Rarity.LEGENDARY to 1600
+        Rarity.LEGENDARY to 1600,
+        Rarity.CURSED to 4000
     )
 
     // Transparent Gems placeholder disclosure (no live IAP or earning method yet)

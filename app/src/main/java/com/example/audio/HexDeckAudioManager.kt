@@ -233,6 +233,7 @@ object HexDeckAudioManager {
 
     fun playLightLeak(rarity: Rarity) {
         when (rarity) {
+            Rarity.CURSED -> play(R.raw.sfx_light_leak_legendary, volume = 1.0f, rate = 0.88f)
             Rarity.LEGENDARY, Rarity.ULTRA_RARE -> play(R.raw.sfx_light_leak_legendary, volume = 0.95f)
             Rarity.RARE -> play(R.raw.sfx_light_leak_rare, volume = 0.88f)
             else -> play(R.raw.sfx_light_leak_common, volume = 0.72f)
@@ -246,7 +247,13 @@ object HexDeckAudioManager {
     fun playRarityReveal(rarity: Rarity) {
         playCardFlip()
         if (rarity.rank >= Rarity.ULTRA_RARE.rank) {
-            play(R.raw.sfx_rarity_legendary, volume = if (rarity == Rarity.LEGENDARY) 0.95f else 0.76f)
+            val volume = when (rarity) {
+                Rarity.CURSED -> 1.0f
+                Rarity.LEGENDARY -> 0.95f
+                else -> 0.76f
+            }
+            val rate = if (rarity == Rarity.CURSED) 0.9f else 1.0f
+            play(R.raw.sfx_rarity_legendary, volume = volume, rate = rate)
         }
     }
 

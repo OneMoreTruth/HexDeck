@@ -38,16 +38,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
+import com.example.model.FriendBinderState
+import com.example.model.FriendGift
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
+import com.example.model.GiftDraft
 import com.example.model.HorrorCard
 import com.example.model.MarketSubTab
 import com.example.model.PackTier
 import com.example.model.PlayerProfile
+import com.example.model.TradeDraft
 import com.example.model.TradeHistoryEntry
 import com.example.model.TradeListing
 import com.example.model.formatCount
@@ -60,14 +66,15 @@ import com.example.ui.components.HexDeckTokens
 import com.example.ui.components.PackDetailScreen
 import com.example.ui.components.PackDropRatesDialog
 import com.example.ui.components.SectionHeader
-import com.example.ui.theme.AgedBrass
-import com.example.ui.theme.AntiqueBronze
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.DeepBurgundy
+import com.example.ui.theme.AntiqueBorder
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
 import com.example.ui.theme.HexBackground
 import com.example.ui.theme.HexBorder
 import com.example.ui.theme.HexCharcoal
 import com.example.ui.theme.HexSurface
+import com.example.ui.theme.PirataOneFontFamily
+import com.example.ui.theme.TarnishedGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -92,14 +99,27 @@ fun MarketplaceScreen(
     onSelectSubTab: (MarketSubTab) -> Unit,
     onBuyPack: (PackTier) -> Unit,
     onAcceptTrade: (String) -> Unit,
+    onDeclineTrade: (String) -> Unit = {},
     onCancelTrade: (String) -> Unit,
     onCreateTrade: (String, String?, Int?, String?, () -> Unit) -> Unit,
     onSendFriendRequest: (String) -> Unit,
     onRespondToFriendRequest: (String, Boolean) -> Unit,
     onBlockFriend: (String) -> Unit,
     onOpenFriendsInProfile: () -> Unit,
-    preselectedWantedCardId: String? = null,
-    onClearPreselectedWantedCard: () -> Unit = {},
+    wishlist: Set<String> = emptySet(),
+    tradeDraft: TradeDraft? = null,
+    onClearTradeDraft: () -> Unit = {},
+    onOpenFriendBinder: (FriendProfile) -> Unit = {},
+    friendGifts: List<FriendGift> = emptyList(),
+    giftDraft: GiftDraft? = null,
+    tradeTargetBinder: FriendBinderState? = null,
+    onLoadTradeTargetBinder: (FriendProfile?) -> Unit = {},
+    onClearGiftDraft: () -> Unit = {},
+    onSendCardGift: (String, String, String?, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onSendCoinGift: (String, Int, String?, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onClaimFriendGift: (String) -> Unit = {},
+    onCancelFriendGift: (String) -> Unit = {},
+    contentBottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(MarketFilter.ALL) }
@@ -128,7 +148,7 @@ fun MarketplaceScreen(
             .fillMaxSize()
             .testTag("marketplace_screen")
     ) {
-        // Header + Segmented Packs / Friend Trades Switcher
+        // Header + Gothic Segmented Packs / Friend Trades Switcher
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,7 +164,10 @@ fun MarketplaceScreen(
                 Column {
                     Text(
                         text = "Marketplace",
-                        style = MaterialTheme.typography.displayMedium.copy(fontFamily = CinzelFontFamily, color = TextPrimary)
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontFamily = PirataOneFontFamily,
+                            color = TextPrimary
+                        )
                     )
                     Text(
                         text = "Coins: ${formatCount(player.coins)} · Shards: ${formatCount(player.shards)}",
@@ -153,32 +176,34 @@ fun MarketplaceScreen(
                 }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
                         .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(HexDeckTokens.ButtonCorner))
                         .background(HexBackground)
-                        .border(1.dp, AgedBrass.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                        .clickable { showGemsComingSoon = true }
+                        .border(1.dp, TarnishedGold.copy(alpha = 0.5f), RoundedCornerShape(HexDeckTokens.ButtonCorner))
+                        .clickable(role = Role.Button) { showGemsComingSoon = true }
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .testTag("market_gems_coming_soon_chip"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null, tint = AgedBrass, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Default.Schedule, contentDescription = null, tint = TarnishedGold, modifier = Modifier.size(13.dp))
                     FitButtonText(
                         text = "GEMS · SOON",
-                        style = MaterialTheme.typography.labelSmall.copy(color = AgedBrass, fontSize = 9.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(color = TarnishedGold, fontSize = 9.sp),
                         minFontSize = 7.5.sp
                     )
                 }
             }
 
-            // Segmented Tab Bar
+            // Gothic Segmented Tab Strip (10dp frame, 6dp blood-red active pill)
+            val segmentOuter = RoundedCornerShape(HexDeckTokens.TileCorner)
+            val segmentInner = RoundedCornerShape(HexDeckTokens.ButtonCorner)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(segmentOuter)
                     .background(HexBackground)
-                    .border(1.dp, HexBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, AntiqueBorder.copy(alpha = 0.7f), segmentOuter)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -187,26 +212,34 @@ fun MarketplaceScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) DeepBurgundy else HexBackground)
-                            .border(
-                                if (selected) 1.dp else 0.dp,
-                                if (selected) AntiqueBronze.copy(alpha = 0.45f) else HexBackground,
-                                RoundedCornerShape(9.dp)
+                            .height(44.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(segmentInner)
+                            .background(if (selected) BloodRed else HexBackground)
+                            .then(
+                                if (selected) {
+                                    Modifier.border(0.9.dp, BrightCrimson.copy(alpha = 0.55f), segmentInner)
+                                } else {
+                                    Modifier
+                                }
                             )
-                            .clickable { onSelectSubTab(tab) }
+                            .clickable(role = Role.Tab) { onSelectSubTab(tab) }
                             .padding(horizontal = 8.dp)
                             .testTag("market_subtab_${tab.name.lowercase()}"),
                         contentAlignment = Alignment.Center
                     ) {
+                        val activeTradesAndGiftsCount = trades.count { it.status == "ACTIVE" } +
+                            friendGifts.count { it.status == "PENDING" }
                         FitButtonText(
-                            text = if (tab == MarketSubTab.TRADES && trades.isNotEmpty()) {
-                                "${tab.label.uppercase()} (${trades.size})"
+                            text = if (tab == MarketSubTab.TRADES && activeTradesAndGiftsCount > 0) {
+                                "TRADES & GIFTS ($activeTradesAndGiftsCount)"
+                            } else if (tab == MarketSubTab.TRADES) {
+                                "TRADES & GIFTS"
                             } else tab.label.uppercase(),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 11.sp,
                                 color = if (selected) TextPrimary else TextSecondary,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 letterSpacing = 0.8.sp
                             )
                         )
@@ -226,14 +259,27 @@ fun MarketplaceScreen(
                 friendRequests = friendRequests,
                 tradeHistory = tradeHistory,
                 onAcceptTrade = onAcceptTrade,
+                onDeclineTrade = onDeclineTrade,
                 onCancelTrade = onCancelTrade,
                 onCreateTrade = onCreateTrade,
                 onSendFriendRequest = onSendFriendRequest,
                 onRespondToFriendRequest = onRespondToFriendRequest,
                 onBlockFriend = onBlockFriend,
                 onOpenFriends = onOpenFriendsInProfile,
-                preselectedWantedCardId = preselectedWantedCardId,
-                onClearPreselectedWantedCard = onClearPreselectedWantedCard,
+                wishlist = wishlist,
+                tradeDraft = tradeDraft,
+                onClearTradeDraft = onClearTradeDraft,
+                onOpenFriendBinder = onOpenFriendBinder,
+                friendGifts = friendGifts,
+                giftDraft = giftDraft,
+                tradeTargetBinder = tradeTargetBinder,
+                onLoadTradeTargetBinder = onLoadTradeTargetBinder,
+                onClearGiftDraft = onClearGiftDraft,
+                onSendCardGift = onSendCardGift,
+                onSendCoinGift = onSendCoinGift,
+                onClaimFriendGift = onClaimFriendGift,
+                onCancelFriendGift = onCancelFriendGift,
+                contentBottomPadding = contentBottomPadding,
                 modifier = Modifier.weight(1f)
             )
         } else {
@@ -243,7 +289,7 @@ fun MarketplaceScreen(
                     start = HexDeckTokens.ScreenHorizontalPadding,
                     end = HexDeckTokens.ScreenHorizontalPadding,
                     top = 14.dp,
-                    bottom = 24.dp
+                    bottom = 24.dp + contentBottomPadding
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -261,7 +307,7 @@ fun MarketplaceScreen(
                     )
                 }
 
-                // Filter Chips
+                // Filter Chips (6dp gothic corners, blood red selected)
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MarketFilter.entries) { filter ->
@@ -269,6 +315,7 @@ fun MarketplaceScreen(
                             FilterChip(
                                 selected = selected,
                                 onClick = { activeFilter = filter },
+                                shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
                                 label = {
                                     Text(
                                         text = filter.label,
@@ -280,14 +327,14 @@ fun MarketplaceScreen(
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = HexSurface,
                                     labelColor = TextSecondary,
-                                    selectedContainerColor = DeepBurgundy,
+                                    selectedContainerColor = BloodRed,
                                     selectedLabelColor = TextPrimary
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selected,
                                     borderColor = HexBorder,
-                                    selectedBorderColor = AntiqueBronze
+                                    selectedBorderColor = BrightCrimson.copy(alpha = 0.65f)
                                 ),
                                 modifier = Modifier.testTag("market_filter_${filter.name.lowercase()}")
                             )
@@ -335,17 +382,18 @@ fun MarketplaceScreen(
 
                 // Economy Transparency Footer
                 item {
+                    val panelShape = RoundedCornerShape(HexDeckTokens.PanelCorner)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(HexDeckTokens.CardCorner))
+                            .clip(panelShape)
                             .background(HexSurface)
-                            .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.CardCorner))
+                            .border(1.dp, AntiqueBorder.copy(alpha = 0.55f), panelShape)
                             .padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        Icon(Icons.Default.Info, contentDescription = null, tint = AgedBrass, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Info, contentDescription = null, tint = TarnishedGold, modifier = Modifier.size(16.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "Store Transparency",

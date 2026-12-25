@@ -8,33 +8,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val HexDeckDarkColorScheme = darkColorScheme(
-    primary = AntiqueBronze,
-    onPrimary = HexBackground,
+    primary = BloodRed,
+    onPrimary = TextPrimary,
     primaryContainer = BurgundyContainer,
     onPrimaryContainer = TextPrimary,
-    secondary = AgedBrass,
+    secondary = TarnishedGold,
     onSecondary = HexBackground,
     secondaryContainer = HexSurfaceHigh,
-    onSecondaryContainer = MutedParchment,
-    tertiary = RarityUltraRareColor,
+    onSecondaryContainer = TextPrimary,
+    tertiary = BrightCrimson,
     onTertiary = TextPrimary,
     background = HexBackground,
     onBackground = TextPrimary,
     surface = HexSurface,
     onSurface = TextPrimary,
-    surfaceVariant = HexCharcoal,
+    surfaceVariant = HexSurfaceHigh,
     onSurfaceVariant = TextSecondary,
     outline = HexBorder,
-    outlineVariant = DeepBurgundy,
-    error = StatusDanger,
+    outlineVariant = AntiqueBorder,
+    error = BrightCrimson,
     onError = TextPrimary
 )
 
+// Tighter gothic corners: 6dp buttons/chips, 10dp tiles, 16dp panels/sheets
 private val HexDeckShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
     large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(22.dp)
+    extraLarge = RoundedCornerShape(16.dp)
 )
 
 @Composable

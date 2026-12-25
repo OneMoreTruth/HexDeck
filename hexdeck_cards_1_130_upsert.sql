@@ -138,7 +138,8 @@ insert into public.cards (
   (127, 'Sunken Reliquary Warden', 'public_domain', 'rare', 74, 85, 75, 44, 82, 9.0, 'Protects gilded chalices inside flooded crypt vaults.'),
   (128, 'The Static Choir', 'original', 'rare', 52, 58, 86, 75, 85, 9.0, 'Sings in overlapping radio frequencies that rattle fillings.'),
   (129, 'Black-Wool Shepherd', 'folklore', 'uncommon', 59, 67, 69, 59, 63, 22.0, 'Herds stray spirits across moorland with a crook of yew.'),
-  (130, 'The Cursed Cartographer', 'original', 'rare', 50, 59, 79, 63, 84, 9.0, 'Draws roads on vellum that appear on GPS the next morning.')
+  (130, 'The Cursed Cartographer', 'original', 'rare', 50, 59, 79, 63, 84, 9.0, 'Draws roads on vellum that appear on GPS the next morning.'),
+  (131, 'Art the Clown', 'original', 'cursed', 96, 88, 99, 82, 75, 1, 'A silent monochrome jester whose painted grin heralds unspeakable carnage.')
 on conflict (card_number) do update set
   name = excluded.name,
   pool_tag = excluded.pool_tag,
@@ -151,9 +152,9 @@ on conflict (card_number) do update set
   pull_weight = excluded.pull_weight,
   lore = excluded.lore;
 
--- Validation: should return 130 rows for the intended card-number range.
-select count(*) as hexdeck_cards_1_to_130
+-- Validation: should return 131 rows for the intended card-number range.
+select count(*) as hexdeck_cards_1_to_131
 from public.cards
-where card_number between 1 and 130;
+where card_number between 1 and 131;
 
 commit;

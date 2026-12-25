@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,37 +33,43 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.BoneWhite
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.Obsidian
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
+import com.example.ui.theme.HeroGradientMid
+import com.example.ui.theme.HexBackground
+import com.example.ui.theme.HexSurface
+import com.example.ui.theme.PirataOneFontFamily
+import com.example.ui.theme.TarnishedGold
+import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Animated gothic launch splash screen showcasing the HEXDECK logo.
+ * Animated gothic launch splash screen showcasing the HEXDECK crest.
  */
 @Composable
 fun SplashScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val logoScale = remember { Animatable(0.84f) }
+    val logoScale = remember { Animatable(0.86f) }
     val logoAlpha = remember { Animatable(0f) }
     val textAlpha = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         launch {
-            logoAlpha.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+            logoAlpha.animateTo(1f, tween(durationMillis = 500, easing = FastOutSlowInEasing))
         }
         launch {
-            logoScale.animateTo(1f, tween(durationMillis = 720, easing = FastOutSlowInEasing))
+            logoScale.animateTo(1f, tween(durationMillis = 700, easing = FastOutSlowInEasing))
         }
-        delay(280)
-        textAlpha.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
-        delay(1050)
+        delay(260)
+        textAlpha.animateTo(1f, tween(durationMillis = 460, easing = FastOutSlowInEasing))
+        delay(1000)
         onFinished()
     }
+
+    val medallionShape = RoundedCornerShape(24.dp)
 
     Box(
         modifier = modifier
@@ -70,9 +77,9 @@ fun SplashScreen(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        CrimsonPrimary.copy(alpha = 0.28f),
-                        Color(0xFF1A090C),
-                        Obsidian
+                        HeroGradientMid.copy(alpha = 0.72f),
+                        Color(0xFF1A070A),
+                        HexBackground
                     )
                 )
             )
@@ -84,22 +91,31 @@ fun SplashScreen(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(24.dp)
         ) {
-            // Bone-white backlit medallion keeps the black tombstone, cross, and crimson pack razor-sharp
             Box(
                 modifier = Modifier
-                    .size(230.dp)
+                    .size(204.dp)
                     .graphicsLayer {
                         scaleX = logoScale.value
                         scaleY = logoScale.value
                         alpha = logoAlpha.value
                     }
-                    .clip(CircleShape)
+                    .shadow(
+                        elevation = 24.dp,
+                        shape = medallionShape,
+                        ambientColor = BloodRed,
+                        spotColor = BrightCrimson
+                    )
+                    .clip(medallionShape)
                     .background(
-                        Brush.radialGradient(
-                            colors = listOf(BoneWhite, BoneWhite, Color(0xFFE4E4E7))
+                        Brush.verticalGradient(
+                            colors = listOf(TextPrimary, Color(0xFFDAD0C0))
                         )
                     )
-                    .border(2.5.dp, CrimsonPrimary.copy(alpha = 0.85f), CircleShape)
+                    .border(
+                        width = 2.dp,
+                        brush = Brush.verticalGradient(listOf(TarnishedGold, BrightCrimson)),
+                        shape = medallionShape
+                    )
                     .padding(14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -111,7 +127,7 @@ fun SplashScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -120,20 +136,29 @@ fun SplashScreen(
                 Text(
                     text = "HEXDECK",
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontFamily = CinzelFontFamily,
-                        letterSpacing = 4.sp,
-                        color = BoneWhite
+                        fontFamily = PirataOneFontFamily,
+                        fontSize = 44.sp,
+                        letterSpacing = 3.sp,
+                        color = TextPrimary
                     )
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "HORROR TRADING CARD GAME",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = CrimsonPrimary,
-                        letterSpacing = 2.6.sp,
-                        fontSize = 10.sp
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(HexSurface.copy(alpha = 0.85f))
+                        .border(1.dp, TarnishedGold.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "HORROR TRADING CARD GAME",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = TarnishedGold,
+                            letterSpacing = 2.2.sp,
+                            fontSize = 10.sp
+                        )
                     )
-                )
+                }
             }
         }
     }

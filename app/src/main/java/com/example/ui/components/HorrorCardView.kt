@@ -65,6 +65,9 @@ import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.Obsidian
+import com.example.ui.theme.RarityCursedAsh
+import com.example.ui.theme.RarityCursedCrimson
+import com.example.ui.theme.RarityCursedVoid
 import com.example.ui.theme.RarityLegendaryBlood
 import com.example.ui.theme.RarityLegendaryGold
 import com.example.ui.theme.ShardViolet
@@ -160,6 +163,18 @@ fun HorrorCardView(
     val borderBrush = when {
         !isOwned -> Brush.linearGradient(listOf(ZincBorder, Color(0xFF1F1F23)))
         isSelected -> Brush.linearGradient(listOf(BoneWhite, CrimsonPrimary, BoneWhite))
+        card.rarity == Rarity.CURSED -> {
+            val peakAlpha = 0.78f + 0.22f * pulseFraction
+            Brush.linearGradient(
+                colors = listOf(
+                    RarityCursedCrimson.copy(alpha = peakAlpha),
+                    RarityCursedVoid,
+                    RarityCursedAsh.copy(alpha = 0.9f),
+                    RarityCursedCrimson,
+                    RarityCursedVoid
+                )
+            )
+        }
         card.rarity == Rarity.LEGENDARY -> {
             val peakAlpha = 0.72f + 0.28f * pulseFraction
             Brush.linearGradient(
@@ -191,6 +206,7 @@ fun HorrorCardView(
 
     val borderWidth = when {
         isSelected -> 2.5.dp
+        isOwned && card.rarity == Rarity.CURSED -> 3.dp
         isOwned && card.rarity == Rarity.LEGENDARY -> 2.5.dp
         isOwned && card.rarity == Rarity.ULTRA_RARE -> 2.dp
         isOwned && card.rarity == Rarity.RARE -> 1.75.dp
@@ -216,8 +232,16 @@ fun HorrorCardView(
                 // Diagonal animated holographic sheen for Ultra Rare (3.5s) and Legendary (2.6s)
                 if (glowSpec != null && glowSpec.hasShimmer) {
                     val startX = size.width * shimmerShift
-                    val foilColors = if (card.rarity == Rarity.LEGENDARY) {
-                        listOf(
+                    val foilColors = when (card.rarity) {
+                        Rarity.CURSED -> listOf(
+                            Color.Transparent,
+                            RarityCursedCrimson.copy(alpha = 0.24f),
+                            RarityCursedAsh.copy(alpha = 0.36f),
+                            RarityCursedCrimson.copy(alpha = 0.28f),
+                            RarityCursedVoid.copy(alpha = 0.22f),
+                            Color.Transparent
+                        )
+                        Rarity.LEGENDARY -> listOf(
                             Color.Transparent,
                             RarityLegendaryGold.copy(alpha = 0.16f),
                             Color(0xFFFFFBEB).copy(alpha = 0.28f),
@@ -225,8 +249,7 @@ fun HorrorCardView(
                             RarityLegendaryBlood.copy(alpha = 0.14f),
                             Color.Transparent
                         )
-                    } else {
-                        listOf(
+                        else -> listOf(
                             Color.Transparent,
                             glowSpec.borderColor.copy(alpha = 0.22f),
                             Color(0xFFE9D5FF).copy(alpha = 0.26f),

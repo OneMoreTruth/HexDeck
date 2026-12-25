@@ -6,9 +6,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -27,18 +29,22 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -71,10 +73,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.HexDeckAudioManager
@@ -86,17 +86,21 @@ import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneWhite
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CrimsonPrimary
+import com.example.ui.theme.HexBackground
+import com.example.ui.theme.HexBorderStrong
+import com.example.ui.theme.HexSurfaceHigh
 import com.example.ui.theme.Obsidian
 import com.example.ui.theme.RarityLegendaryGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 private enum class RipSequenceStage {
+    ARRIVAL,
     READY,
     RIP_AND_SPLIT,
     LIGHT_LEAK,
@@ -104,11 +108,13 @@ private enum class RipSequenceStage {
 }
 
 /**
- * Interactive 4-stage 3D booster pack opening sequence:
- * 1. Ready — 3D perspective tilt, foil sweep, glowing tear seam
- * 2. Rip & Split — drag across top crimp (or tap button) to slice the jagged foil strip off
- * 3. Rarity Light Leak — volumetric beam tinted by the pack's highest pulled rarity + camera shake
- * 4. Card Extraction — gothic card stack glides up out of the opening into the 3D flip reveal
+ * Interactive 5-stage true-3D booster pack opening experience:
+ * 0. Arrival — 3D heroic spin-in over a perspective-projected occult summoning altar
+ * 1. Ready — 360° interactive 3D orbit/tilt inspection (front foil + crimped metallic back + 3D side spines)
+ *            plus live 3D peeling top crimp tear seam
+ * 2. Rip & Split — jagged top foil strip tumbles off in 3 axes as pack cavity flares open
+ * 3. Rarity Light Leak — volumetric 3D god-rays, floor shockwave, and rarity camera zoom/shake
+ * 4. 3D Card Extraction — fanned stack of gothic HexDeck card backs erupts from the torn pouch
  */
 @Composable
 fun InteractivePackRipView(
@@ -117,67 +123,154 @@ fun InteractivePackRipView(
     highestRarity: Rarity,
     onRipFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    customTitle: String? = null
+    customTitle: String? = null,
+    cardCount: Int = tier.cardCount
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     val lightLeakSpec = remember(highestRarity) { getRarityLightLeakSpec(highestRarity) }
+    val packArtRes = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID
 
-    var stage by remember { mutableStateOf(RipSequenceStage.READY) }
+    var stage by remember { mutableStateOf(RipSequenceStage.ARRIVAL) }
     var tearProgress by remember { mutableFloatStateOf(0f) }
     var lastHapticTick by remember { mutableIntStateOf(0) }
     var packSize by remember { mutableStateOf(IntSize.Zero) }
+    var isInspectingBack by remember { mutableStateOf(false) }
 
-    // Idle 3D tilt angles driven by pointer/touch drag on the pack body
-    val tiltX = remember { Animatable(0f) }
-    val tiltY = remember { Animatable(0f) }
+    // 3D orientation & entrance animatables
+    val rotX = remember { Animatable(24f) }
+    val rotY = remember { Animatable(-220f) }
+    val packScale = remember { Animatable(0.56f) }
+    val packEntryY = remember { Animatable(-120f) }
 
-    // Stage animation drivers (GPU-composited via graphicsLayer)
+    // Rip choreography animatables (GPU-composited via graphicsLayer)
     val stripSlice = remember { Animatable(0f) }
     val splitOpen = remember { Animatable(0f) }
     val lightBeam = remember { Animatable(0f) }
+    val shockwave = remember { Animatable(0f) }
     val cardExtract = remember { Animatable(0f) }
     val shakePhase = remember { Animatable(0f) }
     val cameraZoom = remember { Animatable(1f) }
     var burstSeed by remember { mutableIntStateOf(0) }
 
-    val inf = rememberInfiniteTransition(label = "pack_idle")
+    val inf = rememberInfiniteTransition(label = "pack_3d_idle")
     val floatY by inf.animateFloat(
-        initialValue = -7f,
-        targetValue = 7f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = -8f,
+        targetValue = 8f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "floatY"
+    )
+    val idleBreathRotY by inf.animateFloat(
+        initialValue = -3.8f,
+        targetValue = 3.8f,
+        animationSpec = infiniteRepeatable(tween(2800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "idleBreathRotY"
+    )
+    val sigilRotation by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart),
+        label = "sigilRotation"
     )
     val seamPulse by inf.animateFloat(
         initialValue = 0.45f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(820), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
         label = "seamPulse"
     )
     val foilSweep by inf.animateFloat(
         initialValue = -0.9f,
         targetValue = 1.9f,
-        animationSpec = infiniteRepeatable(tween(PackOpeningConfig.SPECULAR_SWEEP_MS, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            tween(PackOpeningConfig.SPECULAR_SWEEP_MS, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
         label = "foilSweep"
+    )
+    val ambientDrift by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
+        label = "ambientDrift"
     )
 
     val triggerRipSequence: () -> Unit = {
         if (stage == RipSequenceStage.READY) {
             stage = RipSequenceStage.RIP_AND_SPLIT
             tearProgress = 1f
+            isInspectingBack = false
             burstSeed++
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
+    val flipPack3D: () -> Unit = {
+        if (stage == RipSequenceStage.READY) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val nextBack = !isInspectingBack
+            isInspectingBack = nextBack
+            scope.launch {
+                launch {
+                    rotX.animateTo(
+                        0f,
+                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                    )
+                }
+                rotY.animateTo(
+                    targetValue = if (nextBack) 180f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+        }
+    }
+
     LaunchedEffect(stage) {
         when (stage) {
+            RipSequenceStage.ARRIVAL -> {
+                launch {
+                    rotY.animateTo(
+                        0f,
+                        spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessLow)
+                    )
+                }
+                launch {
+                    rotX.animateTo(
+                        0f,
+                        spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow)
+                    )
+                }
+                launch {
+                    packScale.animateTo(
+                        1f,
+                        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                    )
+                }
+                packEntryY.animateTo(
+                    0f,
+                    tween(PackOpeningConfig.ARRIVAL_SPIN_DURATION_MS, easing = FastOutSlowInEasing)
+                )
+                stage = RipSequenceStage.READY
+            }
+
             RipSequenceStage.RIP_AND_SPLIT -> {
+                // If user tapped rip while admiring the back face, spin cleanly to front first
+                if (abs(normalizeAngleDeg(rotY.value)) > 25f) {
+                    launch { rotX.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
+                    rotY.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+                } else {
+                    launch { rotX.animateTo(0f, tween(180)) }
+                    launch { rotY.animateTo(0f, tween(180)) }
+                }
+
                 HexDeckAudioManager.playPackRip()
-                // Reset tilt cleanly so split looks cinematic
-                launch { tiltX.animateTo(0f, tween(200)) }
-                launch { tiltY.animateTo(0f, tween(200)) }
+                launch {
+                    shockwave.snapTo(0f)
+                    shockwave.animateTo(1f, tween(760, easing = LinearOutSlowInEasing))
+                }
                 launch {
                     stripSlice.animateTo(
                         1f,
@@ -190,6 +283,7 @@ fun InteractivePackRipView(
                 )
                 stage = RipSequenceStage.LIGHT_LEAK
             }
+
             RipSequenceStage.LIGHT_LEAK -> {
                 HexDeckAudioManager.playLightLeak(highestRarity)
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -199,10 +293,14 @@ fun InteractivePackRipView(
                         tween(PackOpeningConfig.LIGHT_LEAK_SURGE_MS, easing = LinearOutSlowInEasing)
                     )
                 }
+                launch {
+                    shockwave.snapTo(0f)
+                    shockwave.animateTo(1f, tween(820, easing = LinearOutSlowInEasing))
+                }
                 if (lightLeakSpec.shouldShake) {
                     launch {
-                        cameraZoom.animateTo(1.07f, tween(220, easing = FastOutSlowInEasing))
-                        cameraZoom.animateTo(1.0f, tween(340, easing = FastOutSlowInEasing))
+                        cameraZoom.animateTo(1.08f, tween(220, easing = FastOutSlowInEasing))
+                        cameraZoom.animateTo(1.0f, tween(380, easing = FastOutSlowInEasing))
                     }
                     launch {
                         shakePhase.snapTo(0f)
@@ -215,31 +313,33 @@ fun InteractivePackRipView(
                 delay(PackOpeningConfig.LIGHT_LEAK_SURGE_MS.toLong())
                 stage = RipSequenceStage.EXTRACTING
             }
+
             RipSequenceStage.EXTRACTING -> {
                 cardExtract.animateTo(
                     1f,
                     tween(PackOpeningConfig.CARD_EXTRACT_MS, easing = FastOutSlowInEasing)
                 )
-                delay(120)
+                delay(140)
                 onRipFinished()
             }
+
             RipSequenceStage.READY -> Unit
         }
     }
 
     val shakeOffsetX = if (lightLeakSpec.shouldShake && shakePhase.value > 0f && shakePhase.value < 1f) {
         val decay = 1f - shakePhase.value
-        (sin(shakePhase.value * 42f) * 14f * decay)
+        sin(shakePhase.value * 44f) * 15f * decay
     } else 0f
     val shakeOffsetY = if (lightLeakSpec.shouldShake && shakePhase.value > 0f && shakePhase.value < 1f) {
         val decay = 1f - shakePhase.value
-        (cos(shakePhase.value * 36f) * 7f * decay)
+        cos(shakePhase.value * 38f) * 8f * decay
     } else 0f
 
     val seamColor = when {
         isFreePack -> RarityLegendaryGold
         tier == PackTier.BLOOD_MOON -> CrimsonPrimary
-        else -> Color(0xFFE4E4E7)
+        else -> tier.accentColor
     }
 
     val titleText = when {
@@ -248,6 +348,10 @@ fun InteractivePackRipView(
         else -> tier.title.uppercase()
     }
 
+    val effectiveRotY = rotY.value + if (stage == RipSequenceStage.READY) idleBreathRotY else 0f
+    val normalizedY = normalizeAngleDeg(effectiveRotY)
+    val showingBack = abs(normalizedY) > 90f
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -255,12 +359,12 @@ fun InteractivePackRipView(
                 Brush.radialGradient(
                     colors = listOf(
                         if (lightBeam.value > 0.05f) {
-                            lightLeakSpec.primaryColor.copy(alpha = 0.24f * lightBeam.value)
+                            lightLeakSpec.primaryColor.copy(alpha = 0.28f * lightBeam.value)
                         } else {
-                            CrimsonPrimary.copy(alpha = 0.16f)
+                            seamColor.copy(alpha = 0.16f)
                         },
                         Color(0xFF14090B),
-                        Obsidian
+                        HexBackground
                     )
                 )
             )
@@ -272,10 +376,20 @@ fun InteractivePackRipView(
             },
         contentAlignment = Alignment.Center
     ) {
+        // Ambient floating 3D crypt motes rising through the chamber
+        AmbientCryptMotes(
+            driftPhase = ambientDrift,
+            accentColor = if (lightBeam.value > 0.1f) lightLeakSpec.primaryColor else seamColor,
+            intensity = 0.45f + lightBeam.value * 0.55f,
+            modifier = Modifier.fillMaxSize()
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -291,15 +405,21 @@ fun InteractivePackRipView(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = when (stage) {
-                    RipSequenceStage.READY -> "Swipe across the top crimp to rip"
-                    RipSequenceStage.RIP_AND_SPLIT -> "Tearing seal..."
+                    RipSequenceStage.ARRIVAL -> "Summoning sealed booster..."
+                    RipSequenceStage.READY -> if (showingBack) {
+                        "Drag to spin 360° · Flip to front to rip"
+                    } else {
+                        "Swipe top crimp to rip · Drag pack to rotate in 3D"
+                    }
+                    RipSequenceStage.RIP_AND_SPLIT -> "Tearing foil seal..."
                     RipSequenceStage.LIGHT_LEAK -> when (highestRarity) {
+                        Rarity.CURSED -> "CURSED ANOMALY DETECTED — 1 IN 3,000"
                         Rarity.LEGENDARY -> "LEGENDARY PRESENCE DETECTED"
                         Rarity.ULTRA_RARE -> "ULTRA RARE SURGE"
                         Rarity.RARE -> "RARE AURA EMERGING"
-                        else -> "Revealing 5 cards..."
+                        else -> "Unsealing $cardCount cards..."
                     }
-                    RipSequenceStage.EXTRACTING -> "Drawing cards..."
+                    RipSequenceStage.EXTRACTING -> "Drawing $cardCount cards..."
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = if (stage == RipSequenceStage.LIGHT_LEAK) lightLeakSpec.primaryColor else AshGray,
@@ -312,420 +432,533 @@ fun InteractivePackRipView(
                 ),
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(22.dp))
 
-            // 3D Pack Stage
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Full 3D Stage (Floor Altar + Volumetric Beam + 3D Booster Pack + Card Fan)
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.74f)
-                    .aspectRatio(PackOpeningConfig.PACK_ASPECT_RATIO)
-                    .onSizeChanged { packSize = it }
-                    .graphicsLayer {
-                        val idleY = if (stage == RipSequenceStage.READY) floatY else 0f
-                        translationY = idleY + (splitOpen.value * 24f)
-                        rotationX = tiltX.value
-                        rotationY = tiltY.value
-                        cameraDistance = 15f * density
-                    },
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
                 contentAlignment = Alignment.Center
             ) {
-                // Stage 3: Volumetric rarity-tinted light leak shooting upward from the torn opening
-                if (lightBeam.value > 0.01f) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val seamY = size.height * PackOpeningConfig.TEAR_LINE_FRACTION
-                        val beamAlpha = lightBeam.value.coerceIn(0f, 1f)
-                        val beamHeight = size.height * (0.95f + 0.5f * beamAlpha)
-                        val topHalfSpread = size.width * (0.48f + 0.45f * beamAlpha)
+                // Perspective 3D occult summoning altar & cast ground shadow beneath the pack
+                SummoningAltarFloor3D(
+                    sigilRotationDeg = sigilRotation,
+                    floatFraction = floatY / 8f,
+                    tiltYDeg = normalizedY.coerceIn(-35f, 35f),
+                    lightBeam = lightBeam.value,
+                    shockwave = shockwave.value,
+                    accentColor = seamColor,
+                    lightLeakSpec = lightLeakSpec,
+                    density = density,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 38.dp)
+                        .size(290.dp)
+                )
 
-                        val beamPath = Path().apply {
-                            moveTo(size.width * 0.14f, seamY + 12f)
-                            lineTo(size.width * 0.86f, seamY + 12f)
-                            lineTo(size.width / 2f + topHalfSpread, seamY - beamHeight)
-                            lineTo(size.width / 2f - topHalfSpread, seamY - beamHeight)
-                            close()
-                        }
-                        drawPath(
-                            path = beamPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    lightLeakSpec.secondaryColor.copy(alpha = 0.25f * beamAlpha),
-                                    lightLeakSpec.primaryColor.copy(alpha = 0.58f * beamAlpha),
-                                    lightLeakSpec.coreColor.copy(alpha = 0.90f * beamAlpha)
-                                ),
-                                startY = seamY - beamHeight,
-                                endY = seamY + 18f
-                            )
-                        )
-                        // Bright inner core bloom right at the tear seam
-                        drawOval(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    lightLeakSpec.coreColor.copy(alpha = 0.92f * beamAlpha),
-                                    lightLeakSpec.primaryColor.copy(alpha = 0.65f * beamAlpha),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width / 2f, seamY),
-                                radius = size.width * 0.65f
-                            ),
-                            topLeft = Offset(size.width * -0.15f, seamY - size.height * 0.14f),
-                            size = Size(size.width * 1.3f, size.height * 0.28f)
-                        )
-                    }
-                }
-
-                // Stage 4: Extracted 5-card gothic stack gliding upward out of the torn pack
-                if (cardExtract.value > 0.01f) {
-                    val risePx = -cardExtract.value * 260f
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.76f)
-                            .aspectRatio(0.71f)
-                            .graphicsLayer {
-                                translationY = risePx
-                                scaleX = 0.82f + 0.18f * cardExtract.value
-                                scaleY = 0.82f + 0.18f * cardExtract.value
-                                alpha = (cardExtract.value * 1.4f).coerceIn(0f, 1f)
-                            }
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF15151B))
-                            .border(2.dp, lightLeakSpec.primaryColor, RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                "HEX",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFamily = CinzelFontFamily,
-                                    color = BoneWhite,
-                                    letterSpacing = 4.sp
-                                )
-                            )
-                            Text(
-                                "DECK",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = CinzelFontFamily,
-                                    color = lightLeakSpec.primaryColor,
-                                    letterSpacing = 4.sp
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // Lower pack body (clipped along the jagged tear seam when ripped)
-                val bodyShape = remember { JaggedPackBodyShape(PackOpeningConfig.TEAR_LINE_FRACTION) }
+                // Main 3D Pack Container
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth(0.72f)
+                        .aspectRatio(PackOpeningConfig.PACK_ASPECT_RATIO)
+                        .onSizeChanged { packSize = it }
                         .graphicsLayer {
-                            // Subtle 3D spread/tilt as pack splits open
-                            val s = splitOpen.value
-                            rotationX = -10f * s
-                            scaleX = 1f + 0.04f * s
-                            alpha = (1f - cardExtract.value * 0.45f).coerceIn(0.35f, 1f)
-                        }
-                        .clip(if (stage == RipSequenceStage.READY && tearProgress == 0f) RoundedCornerShape(16.dp) else bodyShape)
-                        .pointerInput(stage) {
-                            if (stage == RipSequenceStage.READY) {
-                                detectDragGestures(
-                                    onDragEnd = {
-                                        scope.launch { tiltX.animateTo(0f, tween(280)) }
-                                        scope.launch { tiltY.animateTo(0f, tween(280)) }
-                                    },
-                                    onDragCancel = {
-                                        scope.launch { tiltX.animateTo(0f, tween(280)) }
-                                        scope.launch { tiltY.animateTo(0f, tween(280)) }
-                                    }
-                                ) { change, _ ->
-                                    if (packSize.width > 0 && packSize.height > 0) {
-                                        val isInTearZone = change.position.y <= packSize.height * 0.28f
-                                        if (!isInTearZone) {
-                                            val nx = (change.position.x / packSize.width - 0.5f).coerceIn(-0.5f, 0.5f)
-                                            val ny = (change.position.y / packSize.height - 0.5f).coerceIn(-0.5f, 0.5f)
+                            val idleY = if (stage == RipSequenceStage.READY) floatY else 0f
+                            val extractDrop = cardExtract.value * 95f
+                            translationY = packEntryY.value + idleY + (splitOpen.value * 22f) + extractDrop
+                            scaleX = packScale.value * (1f - cardExtract.value * 0.08f)
+                            scaleY = packScale.value * (1f - cardExtract.value * 0.08f)
+                            rotationX = rotX.value + (cardExtract.value * -14f)
+                            rotationY = effectiveRotY
+                            cameraDistance = 13.5f * density
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Volumetric 3D rarity god-rays shooting upward out of the torn seam
+                    VolumetricLightLeak3D(
+                        lightBeam = lightBeam.value,
+                        rayPhase = ambientDrift,
+                        lightLeakSpec = lightLeakSpec,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // 3D Fanned gothic card stack erupting out of the open pack mouth
+                    ExtractedCardFan3D(
+                        cardCount = cardCount,
+                        extractProgress = cardExtract.value,
+                        lightLeakSpec = lightLeakSpec,
+                        density = density,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // 3D Metallic Side Thickness Spines (react dynamically to Y-axis angle)
+                    PackDepthEdges3D(
+                        normalizedRotY = normalizedY,
+                        accentColor = seamColor,
+                        alphaFactor = (1f - cardExtract.value * 0.7f).coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Pack Body: switches smoothly between Front Foil Face and Crimped Metallic Back Face at ±90°
+                    val bodyShape = remember { JaggedPackBodyShape(PackOpeningConfig.TEAR_LINE_FRACTION) }
+                    val isTornOrPeeling = stage != RipSequenceStage.READY || tearProgress > 0.01f
+
+                    if (showingBack && stage == RipSequenceStage.READY) {
+                        BoosterPackBackFace3D(
+                            tier = tier,
+                            cardCount = cardCount,
+                            isFreePack = isFreePack,
+                            tiltXDeg = rotX.value,
+                            tiltYDeg = normalizedY,
+                            foilSweep = foilSweep,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { rotationY = 180f }
+                                .pointerInput(stage) {
+                                    detectDragGestures(
+                                        onDragEnd = {
+                                            val snapped = snapTargetAngleY(rotY.value)
+                                            isInspectingBack = abs(normalizeAngleDeg(snapped)) > 90f
                                             scope.launch {
-                                                tiltY.snapTo(nx * PackOpeningConfig.MAX_TILT_DEGREES * 2f)
-                                                tiltX.snapTo(-ny * PackOpeningConfig.MAX_TILT_DEGREES * 2f)
+                                                launch {
+                                                    rotX.animateTo(
+                                                        0f,
+                                                        spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)
+                                                    )
+                                                }
+                                                rotY.animateTo(
+                                                    snapped,
+                                                    spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)
+                                                )
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            val snapped = snapTargetAngleY(rotY.value)
+                                            isInspectingBack = abs(normalizeAngleDeg(snapped)) > 90f
+                                            scope.launch {
+                                                launch { rotX.animateTo(0f, tween(260)) }
+                                                rotY.animateTo(snapped, tween(280))
+                                            }
+                                        }
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        scope.launch {
+                                            rotY.snapTo(rotY.value + dragAmount.x * 0.48f)
+                                            rotX.snapTo(
+                                                (rotX.value - dragAmount.y * 0.22f)
+                                                    .coerceIn(-PackOpeningConfig.MAX_TILT_DEGREES, PackOpeningConfig.MAX_TILT_DEGREES)
+                                            )
+                                        }
+                                    }
+                                }
+                        )
+                    } else {
+                        // Open 3D foil cavity behind front lip
+                        OpenPackCavity3D(
+                            splitOpen = splitOpen.value,
+                            lightBeam = lightBeam.value,
+                            lightLeakSpec = lightLeakSpec,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        // Lower Front Foil Pack Body (clips along jagged tear seam when peeling/torn)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val s = splitOpen.value
+                                    rotationX = -15f * s
+                                    scaleX = 1f + 0.045f * s
+                                    alpha = (1f - cardExtract.value * 0.58f).coerceIn(0.22f, 1f)
+                                    cameraDistance = 13f * density
+                                }
+                                .clip(if (!isTornOrPeeling) RoundedCornerShape(16.dp) else bodyShape)
+                                .pointerInput(stage) {
+                                    if (stage == RipSequenceStage.READY) {
+                                        detectDragGestures(
+                                            onDragEnd = {
+                                                val snapped = snapTargetAngleY(rotY.value)
+                                                isInspectingBack = abs(normalizeAngleDeg(snapped)) > 90f
+                                                scope.launch {
+                                                    launch {
+                                                        rotX.animateTo(
+                                                            0f,
+                                                            spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)
+                                                        )
+                                                    }
+                                                    rotY.animateTo(
+                                                        snapped,
+                                                        spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)
+                                                    )
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                val snapped = snapTargetAngleY(rotY.value)
+                                                isInspectingBack = abs(normalizeAngleDeg(snapped)) > 90f
+                                                scope.launch {
+                                                    launch { rotX.animateTo(0f, tween(260)) }
+                                                    rotY.animateTo(snapped, tween(280))
+                                                }
+                                            }
+                                        ) { change, dragAmount ->
+                                            if (packSize.height > 0 && change.position.y > packSize.height * 0.24f) {
+                                                change.consume()
+                                                scope.launch {
+                                                    rotY.snapTo(rotY.value + dragAmount.x * 0.48f)
+                                                    rotX.snapTo(
+                                                        (rotX.value - dragAmount.y * 0.22f)
+                                                            .coerceIn(-PackOpeningConfig.MAX_TILT_DEGREES, PackOpeningConfig.MAX_TILT_DEGREES)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
+                        ) {
+                            Image(
+                                painter = painterResource(id = packArtRes),
+                                contentDescription = "HexDeck 3D Booster Pack",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            FoilLightingOverlay3D(
+                                tiltXDeg = rotX.value,
+                                tiltYDeg = normalizedY,
+                                foilSweep = foilSweep,
+                                seamColor = seamColor,
+                                isFreePack = isFreePack,
+                                showTopCrimp = !isTornOrPeeling,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .border(
+                                        width = if (isFreePack || tier == PackTier.BLOOD_MOON) 1.5.dp else 1.dp,
+                                        color = seamColor.copy(alpha = 0.50f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                            )
                         }
-                ) {
-                    Image(
-                        painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
-                        contentDescription = "HexDeck Booster Pack",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    // Specular diagonal foil sweep
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val sx = size.width * foilSweep
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.08f),
-                                    (if (isFreePack) RarityLegendaryGold else Color.White).copy(alpha = 0.20f),
-                                    Color.Transparent
-                                ),
-                                start = Offset(sx, 0f),
-                                end = Offset(sx + size.width * 0.45f, size.height)
-                            )
-                        )
-                    }
-                    // Subtle rim glow framing the pack tier
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .border(
-                                width = if (isFreePack || tier == PackTier.BLOOD_MOON) 1.5.dp else 1.dp,
-                                color = seamColor.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                    )
-                }
 
-                // Sliced top crimp strip (tears jaggedly off and tumbles upward/right in 3D)
-                val stripShape = remember { JaggedPackStripShape(PackOpeningConfig.TEAR_LINE_FRACTION) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val s = stripSlice.value
-                            val dragLift = tearProgress * 18f
-                            translationX = s * size.width * 0.42f + tearProgress * 22f
-                            translationY = -s * size.height * 0.34f - dragLift
-                            rotationZ = s * 28f + tearProgress * 4f
-                            rotationX = s * 24f
-                            alpha = (1f - s * 1.15f).coerceIn(0f, 1f)
-                        }
-                        .clip(stripShape)
-                ) {
-                    Image(
-                        painter = painterResource(id = PackOpeningConfig.PACK_TEXTURE_RES_ID),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                // Stage 1: Interactive glowing tear seam across the top crimp
-                if (stage == RipSequenceStage.READY) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(78.dp)
-                            .pointerInput(Unit) {
-                                detectHorizontalDragGestures(
-                                    onDragEnd = {
-                                        if (tearProgress >= PackOpeningConfig.TEAR_COMPLETE_THRESHOLD) {
-                                            triggerRipSequence()
-                                        } else {
-                                            tearProgress = 0f
-                                            lastHapticTick = 0
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        tearProgress = 0f
-                                        lastHapticTick = 0
-                                    },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val width = packSize.width.coerceAtLeast(1)
-                                        val next = (tearProgress + kotlin.math.abs(dragAmount) / width.toFloat()).coerceIn(0f, 1f)
-                                        tearProgress = next
-                                        val tick = (next * 6).toInt()
-                                        if (tick > lastHapticTick) {
-                                            lastHapticTick = tick
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            HexDeckAudioManager.playTearTick(next)
-                                        }
-                                        if (next >= PackOpeningConfig.TEAR_COMPLETE_THRESHOLD) {
-                                            triggerRipSequence()
-                                        }
-                                    }
-                                )
-                            }
-                            .clickable(onClick = triggerRipSequence)
-                            .testTag("tear_pack_surface")
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val y = size.height * 0.62f
-                            // Background dashed/glowing seam guide
-                            drawLine(
-                                color = seamColor.copy(alpha = 0.4f + 0.5f * seamPulse),
-                                start = Offset(6f, y),
-                                end = Offset(size.width - 6f, y),
-                                strokeWidth = 3.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                            // Active rip glow advancing left -> right
-                            if (tearProgress > 0.01f) {
-                                val endX = (size.width * tearProgress).coerceIn(6f, size.width)
+                        // Glowing rarity light slit peeking through as the user actively drags the tear strip
+                        if (stage == RipSequenceStage.READY && tearProgress > 0.03f) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val seamY = size.height * PackOpeningConfig.TEAR_LINE_FRACTION
+                                val slitEnd = size.width * tearProgress
                                 drawLine(
-                                    color = Color.White,
-                                    start = Offset(0f, y),
-                                    end = Offset(endX, y),
-                                    strokeWidth = 4.dp.toPx(),
+                                    color = lightLeakSpec.primaryColor.copy(alpha = 0.85f),
+                                    start = Offset(4f, seamY),
+                                    end = Offset(slitEnd, seamY),
+                                    strokeWidth = (5f + 7f * tearProgress).dp.toPx(),
                                     cap = StrokeCap.Round
                                 )
-                                drawCircle(
-                                    color = lightLeakSpec.primaryColor,
-                                    radius = 12.dp.toPx(),
-                                    center = Offset(endX, y)
+                                drawLine(
+                                    color = lightLeakSpec.coreColor,
+                                    start = Offset(4f, seamY),
+                                    end = Offset(slitEnd, seamY),
+                                    strokeWidth = (2.5f + 2.5f * tearProgress).dp.toPx(),
+                                    cap = StrokeCap.Round
                                 )
                             }
                         }
 
-                        // Subtle swipe-to-rip pill badge floating over the seam
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .offset { IntOffset((tearProgress * 80f).roundToInt(), 4) }
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Obsidian.copy(alpha = 0.85f))
-                                .border(1.dp, seamColor.copy(alpha = seamPulse), RoundedCornerShape(16.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SwipeRight,
-                                contentDescription = null,
-                                tint = seamColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (tearProgress > 0.05f) "${(tearProgress * 100).roundToInt()}%" else "DRAG TO RIP",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.sp,
-                                    color = BoneWhite,
-                                    letterSpacing = 1.sp
-                                )
-                            )
+                        // Top jagged foil crimp strip that peels in 3D & tumbles away using the pack's actual art
+                        val stripShape = remember { JaggedPackStripShape(PackOpeningConfig.TEAR_LINE_FRACTION) }
+                        TornTopStrip3D(
+                            artResId = packArtRes,
+                            tearProgress = tearProgress,
+                            stripSlice = stripSlice.value,
+                            tiltXDeg = rotX.value,
+                            tiltYDeg = normalizedY,
+                            foilSweep = foilSweep,
+                            seamColor = seamColor,
+                            isFreePack = isFreePack,
+                            density = density,
+                            stripShape = stripShape,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        // Interactive glowing tear seam overlay across the top crimp
+                        if (stage == RipSequenceStage.READY) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(78.dp)
+                                    .pointerInput(Unit) {
+                                        detectHorizontalDragGestures(
+                                            onDragEnd = {
+                                                if (tearProgress >= PackOpeningConfig.TEAR_COMPLETE_THRESHOLD) {
+                                                    triggerRipSequence()
+                                                } else {
+                                                    tearProgress = 0f
+                                                    lastHapticTick = 0
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                tearProgress = 0f
+                                                lastHapticTick = 0
+                                            },
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val width = packSize.width.coerceAtLeast(1)
+                                                val next = (tearProgress + abs(dragAmount) / width.toFloat()).coerceIn(0f, 1f)
+                                                tearProgress = next
+                                                val tick = (next * 6).toInt()
+                                                if (tick > lastHapticTick) {
+                                                    lastHapticTick = tick
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    HexDeckAudioManager.playTearTick(next)
+                                                }
+                                                if (next >= PackOpeningConfig.TEAR_COMPLETE_THRESHOLD) {
+                                                    triggerRipSequence()
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .clickable(onClick = triggerRipSequence)
+                                    .testTag("tear_pack_surface")
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val y = size.height * 0.62f
+                                    drawLine(
+                                        color = seamColor.copy(alpha = 0.42f + 0.52f * seamPulse),
+                                        start = Offset(6f, y),
+                                        end = Offset(size.width - 6f, y),
+                                        strokeWidth = 3.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                    if (tearProgress > 0.01f) {
+                                        val endX = (size.width * tearProgress).coerceIn(6f, size.width)
+                                        drawLine(
+                                            color = Color.White,
+                                            start = Offset(0f, y),
+                                            end = Offset(endX, y),
+                                            strokeWidth = 4.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    Color.White,
+                                                    lightLeakSpec.primaryColor,
+                                                    Color.Transparent
+                                                ),
+                                                center = Offset(endX, y),
+                                                radius = 18.dp.toPx()
+                                            ),
+                                            radius = 18.dp.toPx(),
+                                            center = Offset(endX, y)
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .offset { IntOffset((tearProgress * 76f).roundToInt(), 4) }
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Obsidian.copy(alpha = 0.88f))
+                                        .border(1.dp, seamColor.copy(alpha = seamPulse), RoundedCornerShape(16.dp))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SwipeRight,
+                                        contentDescription = null,
+                                        tint = seamColor,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (tearProgress > 0.05f) "${(tearProgress * 100).roundToInt()}%" else "SWIPE TO RIP",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.sp,
+                                            color = BoneWhite,
+                                            letterSpacing = 1.sp
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
-                }
 
-                // Stage 2: Ember & crimson particles bursting out of the torn seam
-                if (burstSeed > 0) {
-                    RipEmberBurst(
-                        triggerKey = burstSeed,
-                        primaryColor = lightLeakSpec.primaryColor,
-                        secondaryColor = CrimsonPrimary,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            // Accessible tap fallback button
-            if (stage == RipSequenceStage.READY) {
-                Button(
-                    onClick = triggerRipSequence,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isFreePack) RarityLegendaryGold else CrimsonPrimary,
-                        contentColor = if (isFreePack) Obsidian else BoneWhite
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth(0.76f)
-                        .height(50.dp)
-                        .testTag("tap_rip_button")
-                ) {
-                    Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    FitButtonText(
-                        text = "TAP TO RIP OPEN",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = if (isFreePack) Obsidian else BoneWhite
+                    // 3D Ember & spark burst erupting from the torn foil seam
+                    if (burstSeed > 0) {
+                        RipEmberBurst3D(
+                            triggerKey = burstSeed,
+                            primaryColor = lightLeakSpec.primaryColor,
+                            secondaryColor = CrimsonPrimary,
+                            coreColor = lightLeakSpec.coreColor,
+                            modifier = Modifier.fillMaxSize()
                         )
-                    )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // Interactive 3D controls: Flip 3D (front/back inspection) + Tap to Rip Open
+            if (stage == RipSequenceStage.READY) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(0.86f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = flipPack3D,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = HexSurfaceHigh.copy(alpha = 0.72f),
+                            contentColor = BoneWhite
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, HexBorderStrong),
+                        modifier = Modifier
+                            .height(50.dp)
+                            .testTag("flip_pack_3d_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Flip,
+                            contentDescription = "Flip 3D booster pack",
+                            tint = seamColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "3D FLIP",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = BoneWhite,
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+
+                    Button(
+                        onClick = triggerRipSequence,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isFreePack) RarityLegendaryGold else CrimsonPrimary,
+                            contentColor = if (isFreePack) Obsidian else BoneWhite
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("tap_rip_button")
+                    ) {
+                        Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        FitButtonText(
+                            text = "TAP TO RIP OPEN",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = if (isFreePack) Obsidian else BoneWhite
+                            )
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private class JaggedPackStripShape(private val tearFraction: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val baseY = size.height * tearFraction
-        val teeth = 14
-        val step = size.width / teeth
-        val amp = size.height * 0.014f
-        val path = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(size.width, 0f)
-            lineTo(size.width, baseY)
-            for (i in teeth downTo 0) {
-                val x = i * step
-                val dy = if (i % 2 == 0) amp else -amp
-                lineTo(x, baseY + dy)
-            }
-            close()
-        }
-        return Outline.Generic(path)
+private fun normalizeAngleDeg(angle: Float): Float {
+    var a = angle % 360f
+    if (a > 180f) a -= 360f
+    if (a < -180f) a += 360f
+    return a
+}
+
+private fun snapTargetAngleY(currentAngle: Float): Float {
+    val norm = normalizeAngleDeg(currentAngle)
+    return if (abs(norm) > 105f) {
+        if (currentAngle >= 0f) 180f else -180f
+    } else {
+        0f
     }
 }
 
-private class JaggedPackBodyShape(private val tearFraction: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val baseY = size.height * tearFraction
-        val teeth = 14
-        val step = size.width / teeth
-        val amp = size.height * 0.014f
-        val path = Path().apply {
-            moveTo(0f, baseY + amp)
-            for (i in 0..teeth) {
-                val x = i * step
-                val dy = if (i % 2 == 0) amp else -amp
-                lineTo(x, baseY + dy)
-            }
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        return Outline.Generic(path)
-    }
-}
-
-private data class RipEmber(
+private data class AmbientMote(
     val xFrac: Float,
-    val vx: Float,
-    val vy: Float,
+    val yOffset: Float,
+    val speed: Float,
     val radius: Float,
-    val usePrimary: Boolean
+    val swayAmp: Float
 )
 
 @Composable
-private fun RipEmberBurst(
+private fun AmbientCryptMotes(
+    driftPhase: Float,
+    accentColor: Color,
+    intensity: Float,
+    modifier: Modifier = Modifier
+) {
+    val motes = remember {
+        val rng = Random(4207)
+        List(22) {
+            AmbientMote(
+                xFrac = rng.nextFloat(),
+                yOffset = rng.nextFloat(),
+                speed = 0.6f + rng.nextFloat() * 0.9f,
+                radius = 1.5f + rng.nextFloat() * 3.2f,
+                swayAmp = 10f + rng.nextFloat() * 24f
+            )
+        }
+    }
+    Canvas(modifier = modifier) {
+        motes.forEachIndexed { i, m ->
+            val yFrac = (1f - ((m.yOffset + driftPhase * m.speed) % 1f))
+            val px = size.width * m.xFrac + sin(driftPhase * 6.283f + i) * m.swayAmp
+            val py = size.height * yFrac
+            val edgeFade = sin(yFrac * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
+            drawCircle(
+                color = accentColor.copy(alpha = 0.34f * intensity * edgeFade),
+                radius = m.radius.dp.toPx(),
+                center = Offset(px, py)
+            )
+        }
+    }
+}
+
+private data class RipEmber3D(
+    val xFrac: Float,
+    val vx: Float,
+    val vy: Float,
+    val zScale: Float,
+    val radius: Float,
+    val colorSlot: Int
+)
+
+@Composable
+private fun RipEmberBurst3D(
     triggerKey: Int,
     primaryColor: Color,
     secondaryColor: Color,
+    coreColor: Color,
     modifier: Modifier = Modifier
 ) {
     val progress = remember(triggerKey) { Animatable(0f) }
     val embers = remember(triggerKey) {
-        val rng = Random(triggerKey * 31 + 7)
-        List(30) {
-            RipEmber(
-                xFrac = 0.08f + rng.nextFloat() * 0.84f,
-                vx = (rng.nextFloat() - 0.5f) * 260f,
-                vy = -(120f + rng.nextFloat() * 340f),
-                radius = 2.5f + rng.nextFloat() * 5f,
-                usePrimary = rng.nextBoolean()
+        val rng = Random(triggerKey * 37 + 13)
+        List(44) {
+            RipEmber3D(
+                xFrac = 0.06f + rng.nextFloat() * 0.88f,
+                vx = (rng.nextFloat() - 0.5f) * 340f,
+                vy = -(130f + rng.nextFloat() * 420f),
+                zScale = 0.65f + rng.nextFloat() * 0.9f,
+                radius = 2.2f + rng.nextFloat() * 5.5f,
+                colorSlot = rng.nextInt(3)
             )
         }
     }
 
     LaunchedEffect(triggerKey) {
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(900, easing = LinearOutSlowInEasing))
+        progress.animateTo(1f, tween(980, easing = LinearOutSlowInEasing))
     }
 
     Canvas(modifier = modifier) {
@@ -734,11 +967,17 @@ private fun RipEmberBurst(
         val seamY = size.height * PackOpeningConfig.TEAR_LINE_FRACTION
         val alpha = (1f - t).coerceIn(0f, 1f)
         embers.forEach { e ->
-            val px = size.width * e.xFrac + e.vx * t
-            val py = seamY + e.vy * t + 180f * t * t
+            val px = size.width * e.xFrac + e.vx * t * e.zScale
+            val py = seamY + e.vy * t * e.zScale + 210f * t * t
+            val col = when (e.colorSlot) {
+                0 -> primaryColor
+                1 -> secondaryColor
+                else -> coreColor
+            }
+            val r = e.radius * e.zScale * (1f - t * 0.42f)
             drawCircle(
-                color = (if (e.usePrimary) primaryColor else secondaryColor).copy(alpha = alpha),
-                radius = e.radius * (1f - t * 0.45f),
+                color = col.copy(alpha = alpha),
+                radius = r,
                 center = Offset(px, py)
             )
         }

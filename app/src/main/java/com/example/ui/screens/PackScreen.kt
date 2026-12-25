@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,9 +23,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -65,8 +70,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -179,6 +186,7 @@ fun PackScreen(
                             currentStage.isFreePack -> "FREE STANDARD CRYPT"
                             else -> null
                         },
+                        cardCount = currentStage.pulls.size,
                         onRipFinished = onTearPack
                     )
                 }
@@ -406,7 +414,9 @@ private fun PackVaultView(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Daily Login Tribute (+300 Coins, supports 1-2 Standard Crypt Packs/day with active play)
+        // 7-Day Daily Login Reward Banner
+        val dailyState = player.dailyLoginState()
+        val dailyReward = dailyState.activeRewardDay
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -438,12 +448,12 @@ private fun PackVaultView(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Daily Crypt Tribute",
+                    text = "7-Day Login · Day ${dailyReward.day} of 7",
                     style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
                 )
                 Text(
-                    text = if (dailyBonusAvailable) "+${AppConfig.DAILY_LOGIN_REWARD_COINS} Coins ready to claim today"
-                    else "Claimed today · Returns tomorrow",
+                    text = if (dailyBonusAvailable) dailyReward.summaryLine()
+                    else "Claimed today · Day ${dailyReward.day} unlocks tomorrow",
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = if (dailyBonusAvailable) CoinGold else AshGray,
                         fontSize = 11.sp
@@ -753,14 +763,12 @@ private fun PackVaultView(
                 PackMetaBadge("POOL", selectedTier.poolFocus, BoneWhite, Modifier.weight(1.2f))
             }
             Spacer(modifier = Modifier.height(12.dp))
-            val tierRates = selectedTier.dropRates
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Rarity.entries.forEach { rarity ->
-                    val pct = tierRates[rarity] ?: 0.0
-                    val label = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%"
+                    val label = AppConfig.formatCompactRarityDropRate(rarity, selectedTier.id)
                     OddsChip(rarity.shortCode, label, rarity.color, Modifier.weight(1f))
                 }
             }
@@ -1111,10 +1119,13 @@ private fun PackRevealGridView(
 ) {
     val allRevealed = pulls.all { it.isRevealed }
     val highestRarity = pulls.filter { it.isRevealed }.maxByOrNull { it.card.rarity.rank }?.card?.rarity
+    val density = LocalDensity.current.density
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1132,14 +1143,21 @@ private fun PackRevealGridView(
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (i in 0 until minOf(3, pulls.size)) {
                 val p = pulls[i]
-                FlippableCard(
-                    card = p.card,
-                    isRevealed = p.isRevealed,
-                    onFlip = { onFlipCard(i) },
-                    pullBadge = if (p.isNew) "NEW" else "DUP",
-                    isCompact = true,
-                    modifier = Modifier.weight(1f).testTag("pulled_card_$i")
-                )
+                DealtCardSlot3D(
+                    index = i,
+                    total = pulls.size,
+                    density = density,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    FlippableCard(
+                        card = p.card,
+                        isRevealed = p.isRevealed,
+                        onFlip = { onFlipCard(i) },
+                        pullBadge = if (p.isNew) "NEW" else "DUP",
+                        isCompact = true,
+                        modifier = Modifier.fillMaxWidth().testTag("pulled_card_$i")
+                    )
+                }
             }
         }
         if (pulls.size > 3) {
@@ -1147,14 +1165,21 @@ private fun PackRevealGridView(
             Row(modifier = Modifier.fillMaxWidth(0.72f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (i in 3 until pulls.size) {
                     val p = pulls[i]
-                    FlippableCard(
-                        card = p.card,
-                        isRevealed = p.isRevealed,
-                        onFlip = { onFlipCard(i) },
-                        pullBadge = if (p.isNew) "NEW" else "DUP",
-                        isCompact = true,
-                        modifier = Modifier.weight(1f).testTag("pulled_card_$i")
-                    )
+                    DealtCardSlot3D(
+                        index = i,
+                        total = pulls.size,
+                        density = density,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        FlippableCard(
+                            card = p.card,
+                            isRevealed = p.isRevealed,
+                            onFlip = { onFlipCard(i) },
+                            pullBadge = if (p.isNew) "NEW" else "DUP",
+                            isCompact = true,
+                            modifier = Modifier.fillMaxWidth().testTag("pulled_card_$i")
+                        )
+                    }
                 }
             }
         }
@@ -1236,6 +1261,47 @@ private fun PackRevealGridView(
 }
 
 @Composable
+private fun DealtCardSlot3D(
+    index: Int,
+    total: Int,
+    density: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val dealProgress = remember(index) { Animatable(0f) }
+    LaunchedEffect(index) {
+        delay((index * 75L).coerceAtMost(420L))
+        dealProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    val t = dealProgress.value
+    val mid = (total - 1) / 2f
+    val spread = index - mid
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            translationY = (1f - t) * 190f
+            translationX = (1f - t) * (-spread * 28f)
+            rotationX = (1f - t) * 42f
+            rotationY = (1f - t) * (spread * -16f)
+            rotationZ = (1f - t) * (spread * 6f)
+            scaleX = 0.72f + 0.28f * t
+            scaleY = 0.72f + 0.28f * t
+            alpha = (t * 1.6f).coerceIn(0f, 1f)
+            cameraDistance = 13f * density
+        }
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun DropOddsDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1268,7 +1334,7 @@ private fun DropOddsDialog(onDismiss: () -> Unit) {
                             }
                         }
                         Text(
-                            "${rarity.dropRatePercent}%",
+                            AppConfig.formatRarityDropRate(rarity),
                             style = MaterialTheme.typography.labelMedium.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
                         )
                     }

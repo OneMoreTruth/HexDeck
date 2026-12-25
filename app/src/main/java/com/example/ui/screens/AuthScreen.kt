@@ -83,24 +83,34 @@ import com.example.service.onGoogleSignInClicked
 import com.example.service.sendPasswordReset
 import com.example.service.signInWithEmail
 import com.example.ui.components.FitButtonText
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.InterFontFamily
+import com.example.ui.theme.AntiqueBorder
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
+import com.example.ui.theme.HeroGradientMid
+import com.example.ui.theme.HeroGradientStart
+import com.example.ui.theme.HexBackground
+import com.example.ui.theme.HexSurface
+import com.example.ui.theme.InstrumentSansFontFamily
+import com.example.ui.theme.PirataOneFontFamily
 import com.example.ui.theme.SuccessEmerald
+import com.example.ui.theme.TarnishedGold
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
-// Local Gothic Crimson & Parchment palette matching the approved HexDeck login artwork
-private val AuthBgBase = Color(0xFF620A0C)
-private val AuthBgTop = Color(0xFF750F10)
-private val AuthBgFacetDark = Color(0xFF4D0809)
-private val AuthFieldBg = Color(0xFF140B08)
-private val AuthGoldBorder = Color(0xFFC29C63)
-private val AuthGoldBorderSoft = Color(0xFF9F7D4C)
-private val AuthParchment = Color(0xFFF3E6CE)
-private val AuthParchmentMuted = Color(0xFFD9C9AE)
-private val AuthCreamTop = Color(0xFFF7ECD6)
-private val AuthCreamBottom = Color(0xFFE4D1B0)
-private val AuthCrimsonBtnTop = Color(0xFF6D151B)
-private val AuthCrimsonBtnBottom = Color(0xFF33060A)
-private val AuthDarkInk = Color(0xFF160B08)
+// Dark Gothic Bloody palette aligned with HexDeck's unified theme
+private val AuthBgBase = HexBackground
+private val AuthBgTop = HeroGradientMid
+private val AuthBgFacetDark = Color(0xFF14090B)
+private val AuthFieldBg = HexSurface
+private val AuthGoldBorder = TarnishedGold
+private val AuthGoldBorderSoft = AntiqueBorder
+private val AuthParchment = TextPrimary
+private val AuthParchmentMuted = TextSecondary
+private val AuthCreamTop = Color(0xFFEDE3D5)
+private val AuthCreamBottom = Color(0xFFD8CBB8)
+private val AuthCrimsonBtnTop = BloodRed
+private val AuthCrimsonBtnBottom = Color(0xFF56070E)
+private val AuthDarkInk = HexBackground
 
 /**
  * Mandatory authentication gate for HexDeck.
@@ -190,7 +200,7 @@ fun AuthScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(AuthBgTop, AuthBgBase, Color(0xFF53090A))
+                    colors = listOf(AuthBgTop, Color(0xFF1A070A), AuthBgBase)
                 )
             )
             val facetPath = Path().apply {
@@ -254,10 +264,10 @@ fun AuthScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(AuthFieldBg)
-                        .border(1.2.dp, AuthGoldBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, AuthGoldBorderSoft, RoundedCornerShape(10.dp))
                 ) {
                     AuthModeTab(
                         label = "SIGN IN",
@@ -386,7 +396,7 @@ fun AuthScreen(
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     color = AuthParchment,
                                     textDecoration = TextDecoration.Underline,
-                                    fontFamily = InterFontFamily,
+                                    fontFamily = InstrumentSansFontFamily,
                                     fontSize = 13.sp
                                 )
                             )
@@ -396,20 +406,20 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                // Primary Glossy Crimson Email CTA
+                // Primary Blood-Red Email CTA (6dp button corners)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .shadow(8.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black, spotColor = Color.Black)
-                        .clip(RoundedCornerShape(12.dp))
+                        .shadow(8.dp, RoundedCornerShape(6.dp), ambientColor = Color.Black, spotColor = BrightCrimson.copy(alpha = 0.4f))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(
                             Brush.verticalGradient(
                                 if (busy) listOf(Color(0xFF3E1C1E), Color(0xFF240F10))
-                                else listOf(AuthCrimsonBtnTop, Color(0xFF4F0D12), AuthCrimsonBtnBottom)
+                                else listOf(AuthCrimsonBtnTop, AuthCrimsonBtnBottom)
                             )
                         )
-                        .border(1.2.dp, AuthGoldBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, BrightCrimson.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
                         .clickable(enabled = !busy, onClick = submitEmailAuth)
                         .testTag("email_sign_in_button"),
                     contentAlignment = Alignment.Center
@@ -429,13 +439,12 @@ fun AuthScreen(
                             FitButtonText(
                                 text = if (isSignUpMode) "CREATING ACCOUNT..." else "SIGNING IN...",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = CinzelFontFamily,
+                                    fontFamily = PirataOneFontFamily,
                                     color = AuthParchment,
-                                    fontSize = 14.sp,
-                                    letterSpacing = 1.2.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 16.sp,
+                                    letterSpacing = 1.0.sp
                                 ),
-                                minFontSize = 9.5.sp
+                                minFontSize = 10.sp
                             )
                         } else {
                             Icon(
@@ -448,13 +457,12 @@ fun AuthScreen(
                             FitButtonText(
                                 text = if (isSignUpMode) "CREATE ACCOUNT" else "SIGN IN WITH EMAIL",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = CinzelFontFamily,
+                                    fontFamily = PirataOneFontFamily,
                                     color = AuthParchment,
-                                    fontSize = 14.sp,
-                                    letterSpacing = 1.2.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 16.sp,
+                                    letterSpacing = 1.0.sp
                                 ),
-                                minFontSize = 9.5.sp
+                                minFontSize = 10.sp
                             )
                         }
                     }
@@ -481,11 +489,10 @@ fun AuthScreen(
                     Text(
                         text = "OR",
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = CinzelFontFamily,
+                            fontFamily = PirataOneFontFamily,
                             color = AuthParchment,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.6.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 14.sp,
+                            letterSpacing = 1.6.sp
                         )
                     )
                     Box(
@@ -500,20 +507,20 @@ fun AuthScreen(
                     )
                 }
 
-                // Cream Parchment Google Sign-In CTA
+                // Bone-White Parchment Google Sign-In CTA (6dp button corners)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .shadow(8.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black, spotColor = Color.Black)
-                        .clip(RoundedCornerShape(12.dp))
+                        .shadow(8.dp, RoundedCornerShape(6.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(
                             Brush.verticalGradient(
                                 if (busy) listOf(Color(0xFFCBBBA1), Color(0xFFB5A48A))
                                 else listOf(AuthCreamTop, AuthCreamBottom)
                             )
                         )
-                        .border(1.2.dp, AuthGoldBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, AuthGoldBorder, RoundedCornerShape(6.dp))
                         .clickable(enabled = !busy) {
                             focusManager.clearFocus()
                             errorMessage = null
@@ -554,13 +561,12 @@ fun AuthScreen(
                             FitButtonText(
                                 text = if (isCheckingSession) "CHECKING SESSION..." else "SIGNING IN...",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = CinzelFontFamily,
+                                    fontFamily = PirataOneFontFamily,
                                     color = AuthDarkInk,
-                                    fontSize = 14.sp,
-                                    letterSpacing = 1.1.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 16.sp,
+                                    letterSpacing = 1.0.sp
                                 ),
-                                minFontSize = 9.5.sp
+                                minFontSize = 10.sp
                             )
                         } else {
                             Icon(
@@ -573,13 +579,12 @@ fun AuthScreen(
                             FitButtonText(
                                 text = "SIGN IN WITH GOOGLE",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = CinzelFontFamily,
+                                    fontFamily = PirataOneFontFamily,
                                     color = AuthDarkInk,
-                                    fontSize = 14.sp,
-                                    letterSpacing = 1.1.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 16.sp,
+                                    letterSpacing = 1.0.sp
                                 ),
-                                minFontSize = 9.5.sp
+                                minFontSize = 10.sp
                             )
                         }
                     }
@@ -620,9 +625,9 @@ private fun GothicAuthField(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(AuthFieldBg)
-            .border(1.2.dp, AuthGoldBorderSoft, RoundedCornerShape(12.dp))
+            .border(1.dp, AuthGoldBorderSoft, RoundedCornerShape(10.dp))
             .padding(start = 14.dp, end = if (isPassword) 4.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -693,7 +698,8 @@ private fun AuthModeTab(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(11.dp))
+            .padding(3.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(
                 if (selected) {
                     Brush.verticalGradient(listOf(AuthCrimsonBtnTop, AuthCrimsonBtnBottom))
@@ -702,7 +708,7 @@ private fun AuthModeTab(
                 }
             )
             .then(
-                if (selected) Modifier.border(1.dp, AuthGoldBorder, RoundedCornerShape(11.dp))
+                if (selected) Modifier.border(1.dp, BrightCrimson.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
                 else Modifier
             )
             .clickable(enabled = enabled, onClick = onClick),
@@ -711,13 +717,12 @@ private fun AuthModeTab(
         FitButtonText(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontFamily = CinzelFontFamily,
+                fontFamily = PirataOneFontFamily,
                 color = if (selected) AuthParchment else AuthParchmentMuted,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = 1.0.sp,
-                fontSize = 11.5.sp
+                letterSpacing = 0.8.sp,
+                fontSize = 14.sp
             ),
-            minFontSize = 8.5.sp,
+            minFontSize = 9.5.sp,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
     }
