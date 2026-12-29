@@ -104,7 +104,7 @@ This repository documents the development of HEXDECK and its growing ecosystem.
 
 **HEXDECK — Not every monster belongs under the bed.** 🩸
 
-<img width="1920" height="2359" alt="image" src="https://github.com/user-attachments/assets/50da0e38-cfff-4905-af36-ec2a305bf3dd" />
+<img width="150" height="230" alt="image" src="https://github.com/user-attachments/assets/50da0e38-cfff-4905-af36-ec2a305bf3dd" />
 EARLY ACCESS TO APPLE DEVICE USERS - WEB APP - https://gen-lang-client-0088814072.web.app/
 
 
