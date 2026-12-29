@@ -110,8 +110,9 @@ fun PackDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CursedFoilPack3DView(
-                packFrontArtResId = if (tier == PackTier.CURSED_FOIL_BUNDLE) null else artRes,
+            BoosterPack3DViewer(
+                packId = tier.id,
+                fallbackArtResId = artRes,
                 playRipOpen = false,
                 zOrderOnTop = true,
                 modifier = Modifier

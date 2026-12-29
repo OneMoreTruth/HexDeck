@@ -74,8 +74,22 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 
-private const val CURSED_FOIL_ASSET_PATH = "cursed_foil_pack.glb"
-private const val TAG = "CursedFoilPack3D"
+private const val TAG = "BoosterPack3DViewer"
+
+/**
+ * Resolves the dedicated `.glb` asset filename in `app/src/main/assets/` for a booster pack ID.
+ */
+fun packGlbAssetForId(packId: String): String =
+    when (packId.trim().lowercase().replace('_', '-')) {
+        "blood-moon", "blood-moon-pack" -> "blood_moon_pack.glb"
+        "bone-brass-reliquary", "bone-brass-reliquary-pack" -> "bone_brass_reliquary_pack.glb"
+        "found-footage", "found-footage-pack" -> "found_footage_pack.glb"
+        "old-world-folio", "old-world-folio-pack" -> "old_world_folio_pack.glb"
+        "graveyard-shift", "graveyard-shift-pack" -> "graveyard_shift_pack.glb"
+        "standard-crypt", "standard", "standard-crypt-pack" -> "standard_crypt_pack.glb"
+        "cursed-foil-bundle", "cursed-foil", "cursed-foil-pack" -> "cursed_foil_pack.glb"
+        else -> "standard_crypt_pack.glb"
+    }
 
 private enum class PackAnimMode {
     IDLE,
@@ -102,26 +116,26 @@ private class Pack3DController {
     var ripHeldNotified: Boolean = false
 }
 
-private data class BoundFilamentTexture(
+private data class BoundCardTexture(
     val texture: Texture,
-    val materialInstances: List<MaterialInstance>
+    val materialInstance: MaterialInstance
 )
 
 /**
- * Interactive Filament/SceneView 3D renderer for `assets/cursed_foil_pack.glb`.
+ * Reusable Filament/SceneView 3D booster pack viewer that loads ONLY the visible pack's `.glb`
+ * based on [packId]:
  *
  * - Loops `"Idle"` by default.
  * - Dragging sideways rotates the pack with smooth momentum.
  * - Tapping plays `"Spin"` once and returns to `"Idle"`.
- * - When [packFrontArtResId] is provided, swaps `FoilFront` on `Body` and `Top` so any pack tier
- *   renders on the 3D foil mesh (null keeps the built-in Cursed Foil Bundle artwork).
  * - When [playRipOpen] is true, binds [pulledCardArtResIds] onto nodes `Card1`, `Card2`, `Card3`,
  *   plays `"RipOpen"` once, holds the last frame, and invokes [onRipAnimationHeld].
  */
 @Composable
-fun CursedFoilPack3DView(
+fun BoosterPack3DViewer(
+    packId: String,
     modifier: Modifier = Modifier,
-    @DrawableRes packFrontArtResId: Int? = null,
+    @DrawableRes fallbackArtResId: Int = R.drawable.pack_standard_crypt,
     pulledCardArtResIds: List<Int?> = emptyList(),
     playRipOpen: Boolean = false,
     zOrderOnTop: Boolean = false,
@@ -136,7 +150,7 @@ fun CursedFoilPack3DView(
             }
         }
         FastDrawableImage(
-            resId = packFrontArtResId ?: R.drawable.pack_cursed_foil_bundle,
+            resId = fallbackArtResId,
             contentDescription = "3D Booster Pack",
             maxWidthPx = 640,
             preferRgb565 = false,
@@ -146,13 +160,14 @@ fun CursedFoilPack3DView(
         return
     }
 
+    val assetPath = remember(packId) { packGlbAssetForId(packId) }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val latestOnRipHeld by rememberUpdatedState(onRipAnimationHeld)
 
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
-    val controller = remember { Pack3DController() }
+    val controller = remember(assetPath) { Pack3DController() }
 
     // Studio spherical-harmonics IBL so metallic foil gleams evenly from front and back
     val studioIndirectLight = remember(engine) {
@@ -186,11 +201,12 @@ fun CursedFoilPack3DView(
         Environment(indirectLight = studioIndirectLight, skybox = null)
     }
 
-    val modelNode = remember(engine, modelLoader) {
+    // Load ONLY the currently visible pack's .glb asset
+    val modelNode = remember(engine, modelLoader, assetPath) {
         val instance = runCatching {
-            modelLoader.createModelInstance(assetFileLocation = CURSED_FOIL_ASSET_PATH)
+            modelLoader.createModelInstance(assetFileLocation = assetPath)
         }.onFailure { err ->
-            Log.e(TAG, "Failed to load $CURSED_FOIL_ASSET_PATH", err)
+            Log.e(TAG, "Failed to load $assetPath", err)
         }.getOrNull()
 
         instance?.let { mi ->
@@ -204,29 +220,7 @@ fun CursedFoilPack3DView(
         }
     }
 
-    // Optional pack front art override (null keeps the built-in Cursed Foil Bundle artwork)
-    DisposableEffect(modelNode, packFrontArtResId) {
-        val boundFront = if (modelNode != null && packFrontArtResId != null) {
-            applyPackFrontTexture(
-                context = context,
-                engine = engine,
-                modelInstance = modelNode.modelInstance,
-                packArtResId = packFrontArtResId
-            )
-        } else {
-            null
-        }
-        onDispose {
-            boundFront?.let { res ->
-                res.materialInstances.forEach { mi ->
-                    runCatching { engine.destroyMaterialInstance(mi) }
-                }
-                runCatching { engine.destroyTexture(res.texture) }
-            }
-        }
-    }
-
-    // Bind real pulled card textures onto nodes Card1, Card2, Card3 when provided
+    // Bind real pulled card textures onto nodes Card1, Card2, Card3 when opening
     DisposableEffect(modelNode, pulledCardArtResIds) {
         val boundCards = if (modelNode != null && pulledCardArtResIds.isNotEmpty()) {
             applyPulledCardTextures(
@@ -241,9 +235,7 @@ fun CursedFoilPack3DView(
 
         onDispose {
             boundCards.forEach { res ->
-                res.materialInstances.forEach { mi ->
-                    runCatching { engine.destroyMaterialInstance(mi) }
-                }
+                runCatching { engine.destroyMaterialInstance(res.materialInstance) }
                 runCatching { engine.destroyTexture(res.texture) }
             }
         }
@@ -278,10 +270,14 @@ fun CursedFoilPack3DView(
     val childNodes = rememberNodes {
         modelNode?.let { add(it) }
     }
+    LaunchedEffect(modelNode) {
+        childNodes.clear()
+        modelNode?.let { childNodes.add(it) }
+    }
 
     Box(
         modifier = modifier
-            .pointerInput(playRipOpen) {
+            .pointerInput(playRipOpen, assetPath) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -418,8 +414,9 @@ fun CursedFoilPack3DView(
 
 /**
  * Full-screen 3D pack opening experience powered by SceneView / Filament.
- * Plays "RipOpen" once with the real pulled cards mapped onto nodes Card1, Card2, Card3,
- * holds the final frame briefly, then transitions to the real pulled-cards reveal grid.
+ * Plays "RipOpen" once using the pack's own `.glb` asset with real pulled cards mapped onto
+ * nodes Card1, Card2, and Card3, holds the final frame briefly, then transitions to the full
+ * pulled-cards reveal grid (including any further cards beyond 3).
  */
 @Composable
 fun PackRip3DScreen(
@@ -433,17 +430,10 @@ fun PackRip3DScreen(
     var ripHeld by remember(pulls) { mutableStateOf(false) }
     var finished by remember(pulls) { mutableStateOf(false) }
 
-    // Map the top 3 pulled cards (or all 3 for 3-card bundles) onto Card1, Card2, Card3
+    // Map the first 3 real pulled cards onto nodes Card1, Card2, Card3;
+    // all pulled cards (including any further cards beyond 3) are shown afterwards in PackRevealGridView.
     val cardArtResIds = remember(pulls) {
-        val ordered = if (pulls.size <= 3) {
-            pulls
-        } else {
-            pulls.sortedByDescending { it.card.rarity.rank }.take(3)
-        }
-        ordered.map { it.card.artResId }
-    }
-    val packFrontOverride = remember(tier) {
-        if (tier == PackTier.CURSED_FOIL_BUNDLE) null else (tier.artResId ?: R.drawable.pack_standard_crypt)
+        pulls.take(3).map { it.card.artResId }
     }
 
     LaunchedEffect(pulls) {
@@ -473,7 +463,7 @@ fun PackRip3DScreen(
             )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .testTag("cursed_foil_rip_3d_screen")
+            .testTag("pack_rip_3d_screen")
     ) {
         Column(
             modifier = Modifier
@@ -501,15 +491,20 @@ fun PackRip3DScreen(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = if (ripHeld) "Drag sideways to inspect or tap below" else "Watch the cards emerge",
+                    text = when {
+                        !ripHeld -> "Watch the cards emerge"
+                        pulls.size > 3 -> "Showing 3 of ${pulls.size} · Tap below to reveal all cards"
+                        else -> "Drag sideways to inspect or tap below"
+                    },
                     color = TextSecondary,
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
                 )
             }
 
-            CursedFoilPack3DView(
-                packFrontArtResId = packFrontOverride,
+            BoosterPack3DViewer(
+                packId = tier.id,
+                fallbackArtResId = tier.artResId ?: R.drawable.pack_standard_crypt,
                 pulledCardArtResIds = cardArtResIds,
                 playRipOpen = true,
                 zOrderOnTop = false,
@@ -529,7 +524,7 @@ fun PackRip3DScreen(
             ) {
                 androidx.compose.animation.AnimatedVisibility(visible = ripHeld, enter = fadeIn()) {
                     GlassPrimaryButton(
-                        text = "Reveal pulled cards",
+                        text = if (pulls.size > 3) "Reveal all ${pulls.size} cards" else "Reveal pulled cards",
                         onClick = {
                             if (!finished) {
                                 finished = true
@@ -538,26 +533,12 @@ fun PackRip3DScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("cursed_foil_reveal_continue")
+                            .testTag("pack_rip_reveal_continue")
                     )
                 }
             }
         }
     }
-}
-
-@Composable
-fun CursedFoilPackRip3DScreen(
-    pulls: List<PulledCard>,
-    onRipFinished: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    PackRip3DScreen(
-        tier = PackTier.CURSED_FOIL_BUNDLE,
-        pulls = pulls,
-        onRipFinished = onRipFinished,
-        modifier = modifier
-    )
 }
 
 private fun resolveAnimationMetadata(
@@ -586,60 +567,13 @@ private fun resolveAnimationMetadata(
     }
 }
 
-private fun applyPackFrontTexture(
-    context: Context,
-    engine: Engine,
-    modelInstance: ModelInstance,
-    @DrawableRes packArtResId: Int
-): BoundFilamentTexture? {
-    val asset = modelInstance.asset
-    val renderableManager = engine.renderableManager
-    val bitmap = decodeTextureBitmap(context, packArtResId, maxWidthPx = 768) ?: return null
-    val sampler = TextureSampler(
-        TextureSampler.MinFilter.LINEAR,
-        TextureSampler.MagFilter.LINEAR,
-        TextureSampler.WrapMode.CLAMP_TO_EDGE
-    )
-    return try {
-        val texture = Texture.Builder()
-            .width(bitmap.width)
-            .height(bitmap.height)
-            .levels(1)
-            .sampler(Texture.Sampler.SAMPLER_2D)
-            .format(Texture.InternalFormat.SRGB8_A8)
-            .build(engine)
-        TextureHelper.setBitmap(engine, texture, 0, bitmap)
-
-        val createdMaterials = mutableListOf<MaterialInstance>()
-        for (nodeName in listOf("Body", "Top")) {
-            val entity = asset.getFirstEntityByName(nodeName)
-            if (entity == 0) continue
-            val ri = renderableManager.getInstance(entity)
-            if (ri == 0) continue
-            val existing = renderableManager.getMaterialInstanceAt(ri, 0)
-            val duplicated = MaterialInstance.duplicate(existing, "${nodeName}_front_override")
-            duplicated.setParameter("baseColorMap", texture, sampler)
-            renderableManager.setMaterialInstanceAt(ri, 0, duplicated)
-            createdMaterials.add(duplicated)
-        }
-        BoundFilamentTexture(texture = texture, materialInstances = createdMaterials)
-    } catch (t: Throwable) {
-        Log.e(TAG, "Failed to bind pack front texture", t)
-        null
-    } finally {
-        if (!bitmap.isRecycled) {
-            bitmap.recycle()
-        }
-    }
-}
-
 private fun applyPulledCardTextures(
     context: Context,
     engine: Engine,
     modelInstance: ModelInstance,
     cardArtResIds: List<Int?>
-): List<BoundFilamentTexture> {
-    val bound = mutableListOf<BoundFilamentTexture>()
+): List<BoundCardTexture> {
+    val bound = mutableListOf<BoundCardTexture>()
     val asset = modelInstance.asset
     val renderableManager = engine.renderableManager
     val sampler = TextureSampler(
@@ -678,7 +612,7 @@ private fun applyPulledCardTextures(
             distinctMaterial.setParameter("baseColorMap", texture, sampler)
             renderableManager.setMaterialInstanceAt(renderableInstance, 0, distinctMaterial)
 
-            bound.add(BoundFilamentTexture(texture = texture, materialInstances = listOf(distinctMaterial)))
+            bound.add(BoundCardTexture(texture = texture, materialInstance = distinctMaterial))
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to bind card texture to $nodeName", t)
         } finally {
