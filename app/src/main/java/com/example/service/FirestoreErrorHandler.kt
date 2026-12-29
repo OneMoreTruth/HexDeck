@@ -1,10 +1,10 @@
 package com.example.service
 
 import android.util.Log
+import com.example.BuildConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import org.json.JSONArray
 import org.json.JSONObject
 
 enum class OperationType(val value: String) {
@@ -22,32 +22,26 @@ fun handleFirestoreError(exception: Throwable, operationType: OperationType, pat
         ?: causes.firstOrNull { it !is CancellationException }
         ?: exception
 
-    val auth = FirebaseAuth.getInstance()
-    val currentUser = auth.currentUser
-
-    val providerInfoList = currentUser?.providerData?.map { provider ->
-        JSONObject().apply {
-            put("providerId", provider.providerId)
-            put("email", provider.email)
-        }
-    } ?: emptyList()
-
-    val authInfoJson = JSONObject().apply {
-        put("userId", currentUser?.uid)
-        put("email", currentUser?.email)
-        put("emailVerified", currentUser?.isEmailVerified)
-        put("tenantId", currentUser?.tenantId)
-        put("providerInfo", JSONArray(providerInfoList))
+    val code = (rootError as? FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+    val isSignedIn = try {
+        FirebaseAuth.getInstance().currentUser != null
+    } catch (_: Exception) {
+        false
     }
 
     val errorInfoJson = JSONObject().apply {
+        put("code", code)
         put("error", rootError.message ?: rootError.toString())
         put("operationType", operationType.value)
         put("path", path)
-        put("authInfo", authInfoJson)
+        put("signedIn", isSignedIn)
     }
 
     val jsonString = errorInfoJson.toString()
-    Log.e("FirestoreError", "Firestore Error: $jsonString")
+    if (BuildConfig.DEBUG) {
+        Log.e("FirestoreError", "Firestore Error: $jsonString")
+    } else {
+        Log.w("FirestoreError", "Firestore operation=${operationType.value} code=$code")
+    }
     return jsonString
 }
