@@ -95,7 +95,7 @@ import com.example.model.formatCount
 import com.example.model.formatPackCountdown
 import com.example.ui.PackStage
 import kotlinx.coroutines.delay
-import com.example.ui.components.CursedFoilPackRip3DScreen
+import com.example.ui.components.PackRip3DScreen
 import com.example.ui.components.FitButtonText
 import com.example.ui.components.FlippableCard
 import com.example.ui.components.GemsComingSoonDialog
@@ -183,26 +183,16 @@ fun PackScreen(
                     } else {
                         currentStage.tier
                     }
-                    if (effectiveTier == PackTier.CURSED_FOIL_BUNDLE) {
-                        CursedFoilPackRip3DScreen(
-                            pulls = currentStage.pulls,
-                            onRipFinished = onTearPack
-                        )
-                    } else {
-                        val highestRarity = currentStage.pulls.maxByOrNull { it.card.rarity.rank }?.card?.rarity ?: Rarity.COMMON
-                        InteractivePackRipView(
-                            tier = effectiveTier,
-                            isFreePack = currentStage.isFreePack || currentStage.isTimedFreePack,
-                            highestRarity = highestRarity,
-                            customTitle = when {
-                                currentStage.isTimedFreePack -> "4H STANDARD CRYPT"
-                                currentStage.isFreePack -> "FREE STANDARD CRYPT"
-                                else -> null
-                            },
-                            cardCount = currentStage.pulls.size,
-                            onRipFinished = onTearPack
-                        )
-                    }
+                    PackRip3DScreen(
+                        tier = effectiveTier,
+                        pulls = currentStage.pulls,
+                        customTitle = when {
+                            currentStage.isTimedFreePack -> "4H STANDARD CRYPT"
+                            currentStage.isFreePack -> "FREE STANDARD CRYPT"
+                            else -> null
+                        },
+                        onRipFinished = onTearPack
+                    )
                 }
                 is PackStage.Revealing -> PackRevealGridView(
                     tier = currentStage.tier,

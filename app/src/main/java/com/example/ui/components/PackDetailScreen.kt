@@ -110,24 +110,16 @@ fun PackDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (tier == PackTier.CURSED_FOIL_BUNDLE) {
-                CursedFoilPack3DView(
-                    playRipOpen = false,
-                    modifier = Modifier
-                        .fillMaxWidth(0.84f)
-                        .height(320.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .testTag("cursed_foil_3d_preview")
-                )
-            } else {
-                TiltArtResource(
-                    resId = artRes,
-                    description = tier.title,
-                    aspectRatio = 2f / 3f,
-                    contentScale = ContentScale.Fit,
-                    preferRgb565 = false
-                )
-            }
+            CursedFoilPack3DView(
+                packFrontArtResId = if (tier == PackTier.CURSED_FOIL_BUNDLE) null else artRes,
+                playRipOpen = false,
+                zOrderOnTop = true,
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .height(320.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .testTag("pack_3d_preview_${tier.id}")
+            )
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
