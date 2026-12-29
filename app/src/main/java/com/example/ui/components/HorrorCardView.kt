@@ -307,9 +307,11 @@ fun HorrorCardView(
             }
             // Imported full-bleed trading card artwork (already contains frame, stats, and lore)
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(id = artResId),
+                FastDrawableImage(
+                    resId = artResId,
                     contentDescription = if (isOwned) card.name else "${card.name} (Missing)",
+                    maxWidthPx = if (isCompact) 360 else 640,
+                    preferRgb565 = true,
                     contentScale = ContentScale.Fit,
                     alpha = if (isOwned) 1f else 0.68f,
                     colorFilter = if (isOwned) null else unownedColorFilter,

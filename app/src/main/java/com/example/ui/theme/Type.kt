@@ -2,130 +2,114 @@ package com.example.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.R
 
-val PirataOneFontFamily = FontFamily(
-    Font(R.font.pirata_one, FontWeight.Normal),
-    Font(R.font.pirata_one, FontWeight.Medium),
-    Font(R.font.pirata_one, FontWeight.SemiBold),
-    Font(R.font.pirata_one, FontWeight.Bold)
-)
+// System sans-serif across all UI text per Liquid Glass design spec
+val LiquidSansFontFamily = FontFamily.SansSerif
 
-val InstrumentSansFontFamily = FontFamily(
-    Font(R.font.instrument_sans, FontWeight.Normal),
-    Font(R.font.instrument_sans, FontWeight.Medium),
-    Font(R.font.instrument_sans, FontWeight.SemiBold),
-    Font(R.font.instrument_sans, FontWeight.Bold)
-)
-
-// Compatibility aliases so existing screens inherit Pirata One & Instrument Sans immediately
-val CinzelFontFamily = PirataOneFontFamily
-val InterFontFamily = InstrumentSansFontFamily
+// Compatibility aliases so every existing screen replaces gothic typography cleanly
+val PirataOneFontFamily = LiquidSansFontFamily
+val InstrumentSansFontFamily = LiquidSansFontFamily
+val CinzelFontFamily = LiquidSansFontFamily
+val InterFontFamily = LiquidSansFontFamily
 
 val Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = PirataOneFontFamily,
-        fontWeight = FontWeight.Normal,
+        fontFamily = LiquidSansFontFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
-        letterSpacing = 0.8.sp,
+        letterSpacing = (-0.85).sp,
         color = TextPrimary
     ),
     displayMedium = TextStyle(
-        fontFamily = PirataOneFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 27.sp,
-        lineHeight = 32.sp,
-        letterSpacing = 0.6.sp,
+        fontFamily = LiquidSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.5).sp,
         color = TextPrimary
     ),
     headlineMedium = TextStyle(
-        fontFamily = PirataOneFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 23.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.5.sp,
+        fontFamily = LiquidSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.3).sp,
         color = TextPrimary
     ),
     headlineSmall = TextStyle(
-        fontFamily = PirataOneFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 20.sp,
-        lineHeight = 25.sp,
-        letterSpacing = 0.4.sp,
+        fontFamily = LiquidSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.2).sp,
         color = TextPrimary
     ),
     titleLarge = TextStyle(
-        fontFamily = PirataOneFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 20.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.4.sp,
+        fontFamily = LiquidSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.2).sp,
         color = TextPrimary
     ),
     titleMedium = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
         color = TextPrimary
     ),
     titleSmall = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.1.sp,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         color = TextPrimary
     ),
     bodyLarge = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
         color = TextPrimary
     ),
     bodyMedium = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         color = TextSecondary
     ),
     bodySmall = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.5.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         color = TextSecondary
     ),
     labelLarge = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.5.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
         color = TextPrimary
     ),
     labelMedium = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.3.sp,
+        fontFamily = LiquidSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         color = TextPrimary
     ),
     labelSmall = TextStyle(
-        fontFamily = InstrumentSansFontFamily,
+        fontFamily = LiquidSansFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.45.sp,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
         color = TextSecondary
     )
 )

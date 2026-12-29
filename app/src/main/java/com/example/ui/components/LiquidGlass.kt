@@ -42,10 +42,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -74,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -463,6 +467,7 @@ fun LiquidGlassSheetHost(
  * navigation chrome can ever overlap its buttons. Inside standalone `Dialog` windows (where the
  * local host is null), it renders inline using the provided sibling [backdrop].
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiquidGlassBottomSheet(
     backdrop: Backdrop,
@@ -472,36 +477,73 @@ fun LiquidGlassBottomSheet(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val host = LocalLiquidGlassSheetHost.current
-    if (host != null) {
-        val entry = remember {
-            LiquidGlassSheetEntry(
-                id = Any(),
-                title = title,
-                subtitle = subtitle,
-                onDismiss = onDismiss,
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = LiquidSheetDefaults.Shape,
+        containerColor = LiquidSheetDefaults.ContainerColor,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .width(40.dp)
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.4f))
+            )
+        }
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close sheet",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content
             )
         }
-        SideEffect {
-            entry.title = title
-            entry.subtitle = subtitle
-            entry.onDismiss = onDismiss
-            entry.content = content
-        }
-        DisposableEffect(host, entry) {
-            host.attach(entry)
-            onDispose { host.detach(entry.id) }
-        }
-    } else {
-        LiquidGlassBottomSheetOverlay(
-            backdrop = backdrop,
-            title = title,
-            subtitle = subtitle,
-            onDismiss = onDismiss,
-            modifier = modifier,
-            content = content
-        )
     }
 }
 
@@ -514,98 +556,14 @@ private fun LiquidGlassBottomSheetOverlay(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-    val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.68f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            )
-            .statusBarsPadding()
-            .padding(top = 24.dp),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        LiquidGlassBackdropSurface(
-            backdrop = backdrop,
-            shape = sheetShape,
-            surfaceTint = Color(0xFF0B0809).copy(alpha = 0.64f),
-            rimAccent = BrightCrimson.copy(alpha = 0.45f),
-            blurRadius = 2.dp,
-            refractionHeight = 16.dp,
-            refractionAmount = 32.dp,
-            elevation = 24.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 640.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Drag handle
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(42.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(TextSecondary.copy(alpha = 0.42f))
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontFamily = PirataOneFontFamily,
-                                color = TextPrimary
-                            )
-                        )
-                        if (!subtitle.isNullOrBlank()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close sheet",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-        }
-    }
+    LiquidGlassBottomSheet(
+        backdrop = backdrop,
+        title = title,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        subtitle = subtitle,
+        content = content
+    )
 }
 
 enum class ScrollEdgePosition {

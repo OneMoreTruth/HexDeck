@@ -17,6 +17,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'jackgibbo2002@gmail.com';
+    }
+
     function friendshipIdFor(uidA, uidB) {
       return uidA < uidB ? (uidA + '_' + uidB) : (uidB + '_' + uidA);
     }
@@ -57,6 +63,16 @@ service cloud.firestore {
 
     function isValidTimestamp(value) {
       return value is timestamp && value <= request.time;
+    }
+
+    function isNotBattleBanned() {
+      let ref = /databases/$(database)/documents/battle_bans/$(request.auth.uid);
+      return !exists(ref) || ('expiresAt' in get(ref).data && get(ref).data.expiresAt != null && get(ref).data.expiresAt <= request.time);
+    }
+
+    function isNotTradeBanned() {
+      let ref = /databases/$(database)/documents/trade_bans/$(request.auth.uid);
+      return !exists(ref) || ('expiresAt' in get(ref).data && get(ref).data.expiresAt != null && get(ref).data.expiresAt <= request.time);
     }
 
     // --- VALIDATION BLUEPRINTS ---
@@ -239,8 +255,8 @@ service cloud.firestore {
 
     // --- /users/{userId} ---
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if isOwner(userId);
+      allow get: if isAdmin() || (isOwner(userId) && isValidId(userId));
+      allow list: if isAdmin() || isOwner(userId);
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
@@ -252,36 +268,39 @@ service cloud.firestore {
                        (!('claimedChallengeIds' in incoming()) || incoming().claimedChallengeIds.size() == 0) &&
                        isValidUserProfile(incoming(), userId);
 
-      allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
-                       isValidUserUpdate(request.resource.data, resource.data, userId);
+      allow update: if isAdmin() ||
+                       (isOwner(userId) &&
+                        isValidId(userId) &&
+                        isValidUserUpdate(request.resource.data, resource.data, userId));
 
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow delete: if isAdmin();
 
       // --- /users/{userId}/collection/{cardId} ---
       match /collection/{cardId} {
-        allow get: if isOwner(userId) && isValidId(cardId);
-        allow list: if isOwner(userId);
+        allow get: if isAdmin() || (isOwner(userId) && isValidId(cardId));
+        allow list: if isAdmin() || isOwner(userId);
 
-        allow create: if isOwner(userId) &&
-                         isValidId(cardId) &&
-                         incoming().keys().hasAll(['cardId', 'quantity', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['cardId', 'quantity', 'updatedAt']) &&
-                         isValidOwnedCard(incoming(), cardId);
+        allow create: if isAdmin() ||
+                         (isOwner(userId) &&
+                          isValidId(cardId) &&
+                          incoming().keys().hasAll(['cardId', 'quantity', 'updatedAt']) &&
+                          incoming().keys().hasOnly(['cardId', 'quantity', 'updatedAt']) &&
+                          isValidOwnedCard(incoming(), cardId));
 
-        allow update: if isOwner(userId) &&
-                         isValidId(cardId) &&
-                         isValidOwnedCard(incoming(), cardId) &&
-                         incoming().cardId == existing().cardId &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']);
+        allow update: if isAdmin() ||
+                         (isOwner(userId) &&
+                          isValidId(cardId) &&
+                          isValidOwnedCard(incoming(), cardId) &&
+                          incoming().cardId == existing().cardId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']));
 
-        allow delete: if isOwner(userId) && isValidId(cardId);
+        allow delete: if isAdmin() || (isOwner(userId) && isValidId(cardId));
       }
 
       // --- /users/{userId}/wishlist/{cardId} ---
       match /wishlist/{cardId} {
-        allow get: if isOwner(userId) && isValidId(cardId);
-        allow list: if isOwner(userId);
+        allow get: if isAdmin() || (isOwner(userId) && isValidId(cardId));
+        allow list: if isAdmin() || isOwner(userId);
 
         allow create: if isOwner(userId) &&
                          isValidId(cardId) &&
@@ -302,10 +321,10 @@ service cloud.firestore {
 
     // --- /friend_binders/{userId} ---
     // Single-document Vault & Wishlist showcase synced by the owner for accepted active friends.
-    // Accessed strictly via single-doc `get` (never `list`) so friendship checks run once per request.
+    // Accessed strictly via single-doc `get` (never `list`) for players so friendship checks run once per request.
     match /friend_binders/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isActiveFriend(userId));
-      allow list: if false;
+      allow get: if isAdmin() || (isSignedIn() && isValidId(userId) && (isOwner(userId) || isActiveFriend(userId)));
+      allow list: if isAdmin();
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
@@ -320,7 +339,7 @@ service cloud.firestore {
                        isValidFriendBinder(incoming(), userId) &&
                        incoming().userId == existing().userId;
 
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow delete: if isAdmin() || (isOwner(userId) && isValidId(userId));
     }
 
     // --- /friend_code_index/{friendCode} ---
@@ -329,10 +348,11 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
                        incoming().userId == request.auth.uid &&
                        incoming().friendCode == friendCode;
-      allow update: if isSignedIn() &&
-                       existing().userId == request.auth.uid &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().friendCode == friendCode;
+      allow update: if isAdmin() ||
+                       (isSignedIn() &&
+                        existing().userId == request.auth.uid &&
+                        incoming().userId == request.auth.uid &&
+                        incoming().friendCode == friendCode);
       allow delete: if isSignedIn() && resource != null && resource.data.userId == request.auth.uid;
     }
 
@@ -378,6 +398,10 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        existing().memberIds.hasAny([request.auth.uid]) &&
                        incoming().memberIds == existing().memberIds &&
+                       (existing().status != 'BLOCKED' || existing().blockedBy == request.auth.uid) &&
+                       incoming().status in ['ACTIVE', 'BLOCKED'] &&
+                       (incoming().status != 'BLOCKED' || incoming().blockedBy == request.auth.uid) &&
+                       (incoming().status != 'ACTIVE' || !('blockedBy' in incoming()) || incoming().blockedBy == null) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blockedBy', 'memberNames', 'memberCodes', 'updatedAt']);
     }
 
@@ -404,6 +428,7 @@ service cloud.firestore {
                         resource.data.targetFriendId == request.auth.uid);
 
       allow create: if isSignedIn() &&
+                       isNotTradeBanned() &&
                        isValidId(listingId) &&
                        incoming().sellerId == request.auth.uid &&
                        incoming().targetFriendId != request.auth.uid &&
@@ -429,7 +454,8 @@ service cloud.firestore {
                           isValidTimestamp(request.resource.data.updatedAt) &&
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
                          // Action 2: Target friend accepts an active listing (authenticated strictly by targetFriendId == uid)
-                         (resource.data.status == 'ACTIVE' &&
+                         (isNotTradeBanned() &&
+                          resource.data.status == 'ACTIVE' &&
                           resource.data.sellerId != request.auth.uid &&
                           resource.data.targetFriendId == request.auth.uid &&
                           (!('expiresAt' in resource.data) || resource.data.expiresAt == null || resource.data.expiresAt > request.time) &&
@@ -451,9 +477,7 @@ service cloud.firestore {
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
                        );
 
-      allow delete: if isSignedIn() &&
-                       isValidId(listingId) &&
-                       existing().sellerId == request.auth.uid;
+      allow delete: if isAdmin();
     }
 
     // --- /friend_gifts/{giftId} ---
@@ -471,6 +495,7 @@ service cloud.firestore {
                         resource.data.recipientId == request.auth.uid);
 
       allow create: if isSignedIn() &&
+                       isNotTradeBanned() &&
                        isValidId(giftId) &&
                        incoming().senderId == request.auth.uid &&
                        incoming().recipientId != request.auth.uid &&
@@ -495,14 +520,29 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidTradeHistory(data) {
+      return data.keys().hasAll(['participantIds', 'sellerId', 'offeredCardId', 'outcome', 'createdAt']) &&
+             data.keys().hasOnly(['participantIds', 'sellerId', 'buyerId', 'offeredCardId', 'wantedCardId', 'wantedCoins', 'outcome', 'createdAt']) &&
+             data.participantIds is list &&
+             data.participantIds.size() >= 1 &&
+             data.participantIds.size() <= 2 &&
+             data.participantIds.hasAny([request.auth.uid]) &&
+             data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             (!('buyerId' in data) || data.buyerId == null || (data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128)) &&
+             data.offeredCardId is string && data.offeredCardId.size() >= 1 && data.offeredCardId.size() <= 128 &&
+             (!('wantedCardId' in data) || data.wantedCardId == null || (data.wantedCardId is string && data.wantedCardId.size() >= 1 && data.wantedCardId.size() <= 128)) &&
+             (!('wantedCoins' in data) || data.wantedCoins == null || (data.wantedCoins is int && data.wantedCoins >= 0 && data.wantedCoins <= 10000000)) &&
+             data.outcome in ['COMPLETED', 'CANCELLED', 'DECLINED'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
     // --- /trade_history/{historyId} ---
     match /trade_history/{historyId} {
       allow get: if isSignedIn() && (resource == null || resource.data.participantIds.hasAny([request.auth.uid]));
       allow list: if isSignedIn() && resource.data.participantIds.hasAny([request.auth.uid]);
       allow create: if isSignedIn() &&
                        isValidId(historyId) &&
-                       incoming().participantIds is list &&
-                       incoming().participantIds.hasAny([request.auth.uid]);
+                       isValidTradeHistory(incoming());
       allow update, delete: if false;
     }
 
@@ -560,6 +600,7 @@ service cloud.firestore {
                       ('guestId' in existing() && existing().guestId == request.auth.uid));
 
       allow create: if isSignedIn() &&
+                       isNotBattleBanned() &&
                        isValidId(matchId) &&
                        incoming().hostId == request.auth.uid &&
                        incoming().status == 'WAITING' &&
@@ -578,7 +619,8 @@ service cloud.firestore {
                           resource.data.hostId == request.auth.uid &&
                           request.resource.data.status == 'CANCELLED' &&
                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         (resource.data.status == 'WAITING' &&
+                         (isNotBattleBanned() &&
+                          resource.data.status == 'WAITING' &&
                           resource.data.hostId != request.auth.uid &&
                           request.resource.data.status == 'IN_PROGRESS' &&
                           request.resource.data.guestId == request.auth.uid &&
@@ -594,9 +636,36 @@ service cloud.firestore {
                           isValidBattleTurnMove(request.resource.data, resource.data, request.auth.uid))
                        );
 
-      allow delete: if isSignedIn() &&
-                       isValidId(matchId) &&
-                       existing().hostId == request.auth.uid;
+      allow delete: if isAdmin() ||
+                       (isSignedIn() &&
+                        isValidId(matchId) &&
+                        existing().hostId == request.auth.uid &&
+                        existing().status == 'WAITING');
+    }
+
+    // --- /battle_match_secrets/{matchId} ---
+    // Server-only secret decks for Cloud Functions (no direct client access).
+    match /battle_match_secrets/{matchId} {
+      allow read, write: if false;
+    }
+
+    // --- /battle_bans/{userId} ---
+    match /battle_bans/{userId} {
+      allow get: if isAdmin() || isOwner(userId);
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // --- /trade_bans/{userId} ---
+    match /trade_bans/{userId} {
+      allow get: if isAdmin() || isOwner(userId);
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // --- /admin_audit_log/{logId} ---
+    // Immutable admin audit log: admins may read and append entries, but no client may update or delete.
+    match /admin_audit_log/{logId} {
+      allow get, list, create: if isAdmin();
+      allow update, delete: if false;
     }
   }
 }

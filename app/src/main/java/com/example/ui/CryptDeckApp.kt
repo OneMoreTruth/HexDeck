@@ -8,11 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,14 +27,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -44,14 +49,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,48 +64,60 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.config.AppConfig
+import com.example.R
 import com.example.model.AccountProgression
 import com.example.model.BottomTab
 import com.example.model.HorrorCard
+import com.example.model.MarketSubTab
 import com.example.model.PackTier
 import com.example.notifications.FreePackNotificationHelper
+import com.example.ui.components.BackdropResource
 import com.example.ui.components.CardDetailView
 import com.example.ui.components.ChallengesBottomSheet
 import com.example.ui.components.GemsComingSoonDialog
-import com.example.ui.components.HEXDECKBottomNavigation
-import com.example.ui.components.HEXDECKTopBar
-import com.example.ui.components.HexDeckTokens
+import com.example.ui.components.GlassPreferences
+import com.example.ui.components.GlassTabBar
 import com.example.ui.components.LevelUpCelebrationSheet
 import com.example.ui.components.LiquidGlassSheetHost
 import com.example.ui.components.LiquidGlassSheetHostState
-import com.example.ui.components.LiquidGlassTokens
+import com.example.ui.components.LocalBackdropOverride
+import com.example.ui.components.LocalGlassTint
+import com.example.ui.components.LocalGlassTintSetter
+import com.example.ui.components.LocalHazeState
 import com.example.ui.components.LocalLiquidGlassSheetHost
+import com.example.ui.components.LocalReduceMotion
 import com.example.ui.components.PackDetailScreen
 import com.example.ui.components.PackDropRatesDialog
-import com.example.ui.components.ScrollEdgeEffect
-import com.example.ui.components.ScrollEdgePosition
-import com.example.ui.components.ScrollEdgeStyle
+import com.example.ui.components.PreloadScreenBackdrops
+import com.example.ui.components.Tab
+import com.example.ui.components.glass
+import com.example.ui.components.rememberReduceMotion
 import com.example.ui.screens.BattleScreen
 import com.example.ui.screens.BinderScreen
-import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.FriendBinderScreen
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.PackScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.TutorialOverlay
-import com.example.model.MarketSubTab
-import com.example.ui.theme.AgedBrass
-import com.example.ui.theme.BrightCrimson
-import com.example.ui.theme.BurgundyContainer
-import com.example.ui.theme.HexBackground
-import com.example.ui.theme.HexSurface
-import com.example.ui.theme.TarnishedGold
-import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.Accent
+import com.example.ui.theme.GlassCanvas
+import com.example.ui.theme.GlassFallback
+import com.example.ui.theme.RingCollectionColor
 import com.example.ui.theme.TextSecondary
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
+
+private enum class ActiveLiquidDestination {
+    HOME,
+    VAULT,
+    MARKET,
+    BATTLE,
+    SEARCH,
+    PROFILE
+}
 
 @Composable
 fun CryptDeckApp(
@@ -165,6 +182,7 @@ fun CryptDeckApp(
     val claimableChallengeCount = remember(progressionChallenges) {
         progressionChallenges.count { it.isClaimable }
     }
+    val profileBadgeCount = friendRequests.size + claimableChallengeCount
 
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -173,10 +191,29 @@ fun CryptDeckApp(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val reduceMotion = rememberReduceMotion()
+    val hazeState = remember { HazeState() }
+    var glassTint by remember(context) { mutableFloatStateOf(GlassPreferences.loadTint(context)) }
+    val updateGlassTint: (Float) -> Unit = remember(context) {
+        { value ->
+            val clamped = value.coerceIn(GlassPreferences.MIN_TINT, GlassPreferences.MAX_TINT)
+            glassTint = clamped
+            GlassPreferences.saveTint(context, clamped)
+        }
+    }
+
+    var isSearchActive by remember { mutableStateOf(false) }
+    var backdropOverrideResId by remember { mutableStateOf<Int?>(null) }
+
+    // Whenever ViewModel switches tabs (e.g. from trade/challenge actions), leave Search mode
+    LaunchedEffect(currentTab) {
+        isSearchActive = false
+    }
+
     var showTutorial by remember { mutableStateOf(false) }
     var checkedTutorialForUser by remember { mutableStateOf<String?>(null) }
-    var homeInspectedCard by remember { mutableStateOf<HorrorCard?>(null) }
-    var homeInspectedPack by remember { mutableStateOf<PackTier?>(null) }
+    var inspectedCard by remember { mutableStateOf<HorrorCard?>(null) }
+    var inspectedPack by remember { mutableStateOf<PackTier?>(null) }
     var dropRatesPack by remember { mutableStateOf<PackTier?>(null) }
     var showGemsComingSoon by remember { mutableStateOf(false) }
     var showHomeChallengesSheet by remember { mutableStateOf(false) }
@@ -184,9 +221,24 @@ fun CryptDeckApp(
     var lastClaimedDailyOutcome by remember { mutableStateOf<com.example.service.DailyBonusOutcome?>(null) }
 
     val isClaimingDailyReward by viewModel.isClaimingDailyReward.collectAsStateWithLifecycle()
-    val dailyLoginState = player.dailyLoginState()
+    val dailyLoginState = remember(player.dailyLoginDayKey, player.dailyLoginStreak) {
+        player.dailyLoginState()
+    }
     val dailyBonusAvailable = player.userId.isNotBlank() && dailyLoginState.canClaimToday
-    val timedPackReady = player.timedFreePackRemainingMs() == 0L
+
+    // Warm the 6 primary pre-blurred backdrops off the main thread once so tab switches are instant
+    PreloadScreenBackdrops(
+        remember {
+            listOf(
+                R.drawable.pack_blood_moon,
+                R.drawable.card_count_dracula,
+                R.drawable.pack_cursed_foil_bundle,
+                R.drawable.card_cthulhu,
+                R.drawable.pack_graveyard_shift,
+                R.drawable.pack_standard_crypt
+            )
+        }
+    )
 
     LaunchedEffect(player.userId) {
         val uid = player.userId
@@ -234,7 +286,7 @@ fun CryptDeckApp(
             FreePackNotificationHelper.setNotificationsEnabled(context, false)
             notificationsEnabled = false
             scope.launch {
-                snackbarHostState.showSnackbar("Notifications disabled. You can still track timers on Home.")
+                snackbarHostState.showSnackbar("Notifications disabled. You can still track timers on Today.")
             }
         }
     }
@@ -337,67 +389,105 @@ fun CryptDeckApp(
     val isPackOverlayOpen = packStage !is PackStage.Idle
     val isFriendBinderOpen = inspectedFriendBinder != null
 
-    if (!showTutorial && !isPackOverlayOpen && !isFriendBinderOpen && currentTab != BottomTab.HOME) {
-        BackHandler { viewModel.selectTab(BottomTab.HOME) }
+    val activeDestination = when {
+        isSearchActive -> ActiveLiquidDestination.SEARCH
+        currentTab == BottomTab.HOME -> ActiveLiquidDestination.HOME
+        currentTab == BottomTab.COLLECTION -> ActiveLiquidDestination.VAULT
+        currentTab == BottomTab.MARKET -> ActiveLiquidDestination.MARKET
+        currentTab == BottomTab.BATTLES -> ActiveLiquidDestination.BATTLE
+        else -> ActiveLiquidDestination.PROFILE
+    }
+
+    if (!showTutorial && !isPackOverlayOpen && !isFriendBinderOpen && activeDestination != ActiveLiquidDestination.HOME) {
+        BackHandler {
+            isSearchActive = false
+            viewModel.selectTab(BottomTab.HOME)
+        }
     }
 
     val statusTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val floatingTopClearance = statusTopInset + LiquidGlassTokens.TopRowHeight + 12.dp
-    val floatingBottomClearance = navBottomInset + LiquidGlassTokens.FloatingBarHeight + LiquidGlassTokens.FloatingBarBottomMargin + 22.dp
+    // Spec: Give lists 120dp bottom content padding (+ nav bar inset) so content clears the floating tab bar
+    val floatingBottomClearance = navBottomInset + 120.dp
 
-    val topBarTitle = when (currentTab) {
-        BottomTab.HOME -> AppConfig.APP_TITLE.uppercase()
-        BottomTab.COLLECTION -> "VAULT"
-        BottomTab.MARKET -> "MARKET"
-        BottomTab.BATTLES -> "ARENA"
-        BottomTab.PROFILE -> "PROFILE"
+    // Exact key-art backdrop per screen, switching dynamically when inspecting any card or pack
+    val defaultBackdropResId = when (activeDestination) {
+        ActiveLiquidDestination.HOME -> R.drawable.pack_blood_moon
+        ActiveLiquidDestination.VAULT -> R.drawable.card_count_dracula
+        ActiveLiquidDestination.MARKET -> R.drawable.pack_cursed_foil_bundle
+        ActiveLiquidDestination.BATTLE -> R.drawable.card_cthulhu
+        ActiveLiquidDestination.SEARCH -> R.drawable.pack_graveyard_shift
+        ActiveLiquidDestination.PROFILE -> R.drawable.pack_standard_crypt
     }
-    val topBarSubtitle = when (currentTab) {
-        BottomTab.HOME -> null
-        BottomTab.COLLECTION -> "${collection.count { it.value > 0 }}/${catalog.size} collected"
-        BottomTab.MARKET -> "Packs & Trades"
-        BottomTab.BATTLES -> "PvE & Duels"
-        BottomTab.PROFILE -> player.friendCode.takeIf { it.isNotBlank() }?.let { "ID $it" }
+    val activeBackdropResId = inspectedCard?.artResId
+        ?: inspectedPack?.artResId
+        ?: backdropOverrideResId
+        ?: defaultBackdropResId
+
+    val tabs = remember(pendingTradeAndGiftAlerts) {
+        listOf(
+            Tab("Home", Icons.Outlined.Home, testTag = "tab_home"),
+            Tab("Vault", Icons.Outlined.Style, testTag = "tab_vault"),
+            Tab("Market", Icons.Outlined.ShoppingBag, badgeCount = pendingTradeAndGiftAlerts, testTag = "tab_market"),
+            Tab("Battle", Icons.Outlined.Shield, testTag = "tab_battle"),
+            Tab("Search", Icons.Outlined.Search, testTag = "tab_search")
+        )
+    }
+    val selectedTabIndex = when (activeDestination) {
+        ActiveLiquidDestination.HOME -> 0
+        ActiveLiquidDestination.VAULT -> 1
+        ActiveLiquidDestination.MARKET -> 2
+        ActiveLiquidDestination.BATTLE -> 3
+        ActiveLiquidDestination.SEARCH -> 4
+        ActiveLiquidDestination.PROFILE -> -1
     }
 
-    val backdrop = rememberLayerBackdrop()
+    val navigateToProfile: () -> Unit = {
+        isSearchActive = false
+        viewModel.selectTab(BottomTab.PROFILE)
+    }
+
+    // Legacy sheet host kept wired until Step 8 finishes migrating remaining modal sheets
+    val legacyBackdrop = rememberLayerBackdrop()
     val sheetHostState = remember { LiquidGlassSheetHostState() }
 
-    // Edge-to-edge canvas: backdrop source (Layer 1), floating chrome (Layers 3-4), and root modal sheets (Layer 5) are siblings
-    CompositionLocalProvider(LocalLiquidGlassSheetHost provides sheetHostState) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+    CompositionLocalProvider(
+        LocalHazeState provides hazeState,
+        LocalGlassTint provides glassTint,
+        LocalGlassTintSetter provides updateGlassTint,
+        LocalReduceMotion provides reduceMotion,
+        LocalBackdropOverride provides { resId -> backdropOverrideResId = resId },
+        LocalLiquidGlassSheetHost provides sheetHostState
     ) {
-        // Layer 1 (Backdrop source): full-bleed near-black background + scrollable tab content extending behind floating bars
+        // Strict sibling layout: Box { Backdrop; screen content; banners; GlassTabBar; overlays }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(HexBackground)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(BurgundyContainer.copy(alpha = 0.22f), HexBackground),
-                        radius = 1500f
-                    )
-                ),
+                .background(GlassCanvas),
             contentAlignment = Alignment.TopCenter
         ) {
+            // Sibling 1: Full-screen blurred & saturated key art (hazeSource)
+            BackdropResource(
+                artResId = activeBackdropResId,
+                haze = hazeState,
+                reduceMotion = reduceMotion
+            )
+
+            // Sibling 2: Active screen content (never inside hazeSource)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = 720.dp)
                     .fillMaxSize()
             ) {
                 Crossfade(
-                    targetState = currentTab,
-                    animationSpec = tween(HexDeckTokens.TabTransitionMs),
-                    label = "main_tabs",
+                    targetState = activeDestination,
+                    animationSpec = if (reduceMotion) snap() else tween(110),
+                    label = "liquid_destinations",
                     modifier = Modifier.fillMaxSize()
-                ) { tab ->
-                    when (tab) {
-                        BottomTab.HOME -> HomeScreen(
+                ) { destination ->
+                    when (destination) {
+                        ActiveLiquidDestination.HOME -> HomeScreen(
                             player = player,
                             catalog = catalog,
                             collection = collection,
@@ -426,22 +516,29 @@ fun CryptDeckApp(
                                     useTimedFreePack = useTimedFree
                                 )
                             },
-                            onInspectPack = { homeInspectedPack = it },
-                            onInspectCard = { homeInspectedCard = it },
-                            onNavigateCollection = { viewModel.selectTab(BottomTab.COLLECTION) },
+                            onInspectPack = { inspectedPack = it },
+                            onInspectCard = { inspectedCard = it },
+                            onNavigateCollection = {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.COLLECTION)
+                            },
                             onNavigateMarket = {
-                                viewModel.selectMarketSubTab(com.example.model.MarketSubTab.PACKS)
+                                isSearchActive = false
+                                viewModel.selectMarketSubTab(MarketSubTab.PACKS)
                                 viewModel.selectTab(BottomTab.MARKET)
                             },
-                            onNavigateBattles = { viewModel.selectTab(BottomTab.BATTLES) },
-                            onNavigateProfile = { viewModel.selectTab(BottomTab.PROFILE) },
+                            onNavigateBattles = {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.BATTLES)
+                            },
+                            onNavigateProfile = navigateToProfile,
                             claimableChallengeCount = claimableChallengeCount,
                             onOpenChallenges = { showHomeChallengesSheet = true },
-                            contentTopPadding = floatingTopClearance,
+                            contentTopPadding = statusTopInset + 8.dp,
                             contentBottomPadding = floatingBottomClearance
                         )
 
-                        BottomTab.COLLECTION -> BinderScreen(
+                        ActiveLiquidDestination.VAULT -> BinderScreen(
                             player = player,
                             catalog = catalog,
                             collection = collection,
@@ -457,11 +554,13 @@ fun CryptDeckApp(
                             onToggleWishlist = viewModel::toggleWishlist,
                             onOpenFriendBinder = viewModel::openFriendBinder,
                             onRequestTrade = viewModel::requestTradeForCard,
+                            onProfileClick = navigateToProfile,
+                            profileBadgeCount = profileBadgeCount,
                             contentBottomPadding = floatingBottomClearance,
-                            modifier = Modifier.padding(top = floatingTopClearance)
+                            modifier = Modifier.padding(top = statusTopInset + 8.dp)
                         )
 
-                        BottomTab.MARKET -> MarketplaceScreen(
+                        ActiveLiquidDestination.MARKET -> MarketplaceScreen(
                             player = player,
                             catalog = catalog,
                             collection = collection,
@@ -479,7 +578,7 @@ fun CryptDeckApp(
                             onSendFriendRequest = viewModel::sendFriendRequest,
                             onRespondToFriendRequest = viewModel::respondToFriendRequest,
                             onBlockFriend = viewModel::blockFriend,
-                            onOpenFriendsInProfile = { viewModel.selectTab(BottomTab.PROFILE) },
+                            onOpenFriendsInProfile = navigateToProfile,
                             wishlist = wishlist,
                             tradeDraft = tradeDraft,
                             onClearTradeDraft = viewModel::clearTradeDraft,
@@ -493,11 +592,13 @@ fun CryptDeckApp(
                             onSendCoinGift = viewModel::sendCoinGift,
                             onClaimFriendGift = viewModel::claimFriendGift,
                             onCancelFriendGift = viewModel::cancelFriendGift,
+                            onProfileClick = navigateToProfile,
+                            profileBadgeCount = profileBadgeCount,
                             contentBottomPadding = floatingBottomClearance,
-                            modifier = Modifier.padding(top = floatingTopClearance)
+                            modifier = Modifier.padding(top = statusTopInset + 8.dp)
                         )
 
-                        BottomTab.BATTLES -> BattleScreen(
+                        ActiveLiquidDestination.BATTLE -> BattleScreen(
                             player = player,
                             catalog = catalog,
                             collection = collection,
@@ -520,12 +621,29 @@ fun CryptDeckApp(
                             onPlayDuelCard = viewModel::playDuelCard,
                             onAdvanceRound = viewModel::advanceBattleRound,
                             onReturnToDeck = viewModel::returnToDeckSelect,
-                            onGoToPacks = { viewModel.selectTab(BottomTab.MARKET) },
+                            onGoToPacks = {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.MARKET)
+                            },
+                            onProfileClick = navigateToProfile,
+                            profileBadgeCount = profileBadgeCount,
                             contentBottomPadding = floatingBottomClearance,
-                            modifier = Modifier.padding(top = floatingTopClearance)
+                            modifier = Modifier.padding(top = statusTopInset + 8.dp)
                         )
 
-                        BottomTab.PROFILE -> ProfileScreen(
+                        ActiveLiquidDestination.SEARCH -> SearchScreen(
+                            player = player,
+                            catalog = catalog,
+                            collection = collection,
+                            wishlist = wishlist,
+                            recentPullCardIds = recentPullCardIds,
+                            profileBadgeCount = profileBadgeCount,
+                            onInspectCard = { inspectedCard = it },
+                            onProfileClick = navigateToProfile,
+                            contentBottomPadding = floatingBottomClearance
+                        )
+
+                        ActiveLiquidDestination.PROFILE -> ProfileScreen(
                             player = player,
                             catalog = catalog,
                             collection = collection,
@@ -539,373 +657,366 @@ fun CryptDeckApp(
                             onBlockFriend = viewModel::blockFriend,
                             onClaimFriendMilestone = viewModel::claimFriendMilestoneReward,
                             onClaimChallenge = viewModel::claimChallenge,
-                            onOpenTradeTab = viewModel::openMarketTrades,
+                            onOpenTradeTab = {
+                                isSearchActive = false
+                                viewModel.openMarketTrades()
+                            },
                             onViewFriendBinder = viewModel::openFriendBinder,
-                            onGiftFriend = { friend -> viewModel.startFriendGift(friendId = friend.id) },
+                            onGiftFriend = { friend ->
+                                isSearchActive = false
+                                viewModel.startFriendGift(friendId = friend.id)
+                            },
                             onOpenTutorial = { showTutorial = true },
                             onSignOut = onSignOut,
+                            onNavigateMarket = {
+                                isSearchActive = false
+                                viewModel.selectMarketSubTab(MarketSubTab.PACKS)
+                                viewModel.selectTab(BottomTab.MARKET)
+                            },
+                            onNavigateBattles = {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.BATTLES)
+                            },
                             contentBottomPadding = floatingBottomClearance,
-                            modifier = Modifier.padding(top = floatingTopClearance)
+                            modifier = Modifier.padding(top = statusTopInset + 8.dp)
                         )
                     }
                 }
             }
-        }
 
-        // Layer 2: Soft top scroll-edge fade behind floating top chrome (omitted on Home so the full-bleed hero gradient & drips show cleanly)
-        if (!isPackOverlayOpen) {
-            if (currentTab != BottomTab.HOME) {
-                ScrollEdgeEffect(
-                    edge = ScrollEdgePosition.TOP,
-                    height = floatingTopClearance + 22.dp,
-                    style = ScrollEdgeStyle.SOFT,
-                    modifier = Modifier.align(Alignment.TopCenter)
-                )
-            }
+            // Sibling 3: Dismissible Liquid Glass Trade & Gift Alert Banner
+            if (!isPackOverlayOpen) {
+                val showTradeAlertBanner = pendingTradeAndGiftAlerts > 0 &&
+                    !isFriendBinderOpen &&
+                    !showTutorial &&
+                    !sheetHostState.isShowing &&
+                    dismissedAlertFingerprint != alertFingerprint &&
+                    !(activeDestination == ActiveLiquidDestination.MARKET && marketSubTab == MarketSubTab.TRADES)
 
-            // Layer 3: Floating Liquid Glass top navigation controls + Pirata One title
-            HEXDECKTopBar(
-                coins = player.coins,
-                shards = player.shards,
-                username = player.username,
-                notificationsEnabled = notificationsEnabled,
-                hasActionableNotification = dailyBonusAvailable ||
-                    timedPackReady ||
-                    player.freePacks > 0 ||
-                    friendRequests.isNotEmpty() ||
-                    pendingTradeAndGiftAlerts > 0,
-                onNotificationClick = toggleNotifications,
-                onProfileClick = { viewModel.selectTab(BottomTab.PROFILE) },
-                title = topBarTitle,
-                subtitle = topBarSubtitle,
-                showBackButton = currentTab != BottomTab.HOME,
-                onBackClick = { viewModel.selectTab(BottomTab.HOME) },
-                backdrop = backdrop,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .widthIn(max = 640.dp)
-                    .statusBarsPadding()
-                    .padding(top = 4.dp)
-            )
-
-            // Layer 3b: Dismissible in-app trade & gift alert banner
-            val showTradeAlertBanner = pendingTradeAndGiftAlerts > 0 &&
-                !isFriendBinderOpen &&
-                !showTutorial &&
-                !sheetHostState.isShowing &&
-                dismissedAlertFingerprint != alertFingerprint &&
-                !(currentTab == BottomTab.MARKET && marketSubTab == MarketSubTab.TRADES)
-
-            AnimatedVisibility(
-                visible = showTradeAlertBanner,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(140)),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .widthIn(max = 640.dp)
-                    .padding(top = floatingTopClearance + 2.dp, start = 16.dp, end = 16.dp)
-            ) {
-                val hasTrades = incomingTrades.isNotEmpty()
-                val hasGifts = incomingGifts.isNotEmpty()
-                val bannerTitle = when {
-                    hasTrades && hasGifts -> "${incomingTrades.size} Trade & ${incomingGifts.size} Gift Waiting"
-                    incomingTrades.size == 1 -> "Trade Request from ${incomingTrades.first().sellerName}"
-                    incomingTrades.size > 1 -> "${incomingTrades.size} Incoming Trade Requests"
-                    incomingGifts.size == 1 -> "Friend Gift from ${incomingGifts.first().senderName}"
-                    else -> "${incomingGifts.size} Friend Gifts Waiting"
-                }
-                val bannerSub = when {
-                    hasTrades -> "Tap View to accept or refuse in Market"
-                    else -> "Tap View to claim your gift in Market"
-                }
-                val bannerShape = RoundedCornerShape(HexDeckTokens.TileCorner)
-                Row(
+                AnimatedVisibility(
+                    visible = showTradeAlertBanner,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140)),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(bannerShape)
-                        .background(HexSurface.copy(alpha = 0.96f))
-                        .border(1.dp, if (hasTrades) BrightCrimson.copy(alpha = 0.8f) else TarnishedGold.copy(alpha = 0.8f), bannerShape)
-                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-                        .testTag("incoming_trade_alert_banner"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .widthIn(max = 720.dp)
+                        .padding(top = 64.dp, start = 16.dp, end = 16.dp)
                 ) {
-                    Icon(
-                        imageVector = if (hasTrades) Icons.Default.SwapHoriz else Icons.Default.CardGiftcard,
-                        contentDescription = null,
-                        tint = if (hasTrades) BrightCrimson else TarnishedGold,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = bannerTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                color = TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp
-                            )
-                        )
-                        Text(
-                            text = bannerSub,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = TextSecondary,
-                                fontSize = 10.sp
-                            )
-                        )
+                    val hasTrades = incomingTrades.isNotEmpty()
+                    val hasGifts = incomingGifts.isNotEmpty()
+                    val bannerTitle = when {
+                        hasTrades && hasGifts -> "${incomingTrades.size} Trade & ${incomingGifts.size} Gift waiting"
+                        incomingTrades.size == 1 -> "Trade request from ${incomingTrades.first().sellerName}"
+                        incomingTrades.size > 1 -> "${incomingTrades.size} incoming trade requests"
+                        incomingGifts.size == 1 -> "Friend gift from ${incomingGifts.first().senderName}"
+                        else -> "${incomingGifts.size} friend gifts waiting"
                     }
-                    TextButton(
-                        onClick = { viewModel.openMarketTrades() },
-                        modifier = Modifier.testTag("incoming_trade_banner_view")
-                    ) {
-                        Text(
-                            text = "VIEW",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                color = TarnishedGold,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        )
+                    val bannerSub = if (hasTrades) {
+                        "Tap View to accept or refuse in Market"
+                    } else {
+                        "Tap View to claim your gift in Market"
                     }
-                    IconButton(
-                        onClick = { dismissedAlertFingerprint = alertFingerprint },
-                        modifier = Modifier.testTag("incoming_trade_banner_dismiss")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glass(haze = hazeState, shape = RoundedCornerShape(24.dp), tint = (glassTint + 0.08f).coerceAtMost(0.45f))
+                            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                            .testTag("incoming_trade_alert_banner"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Dismiss trade notification",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = if (hasTrades) Icons.Default.SwapHoriz else Icons.Default.CardGiftcard,
+                            contentDescription = null,
+                            tint = if (hasTrades) Accent else RingCollectionColor,
+                            modifier = Modifier.size(20.dp)
                         )
-                    }
-                }
-            }
-
-            // Layer 4 (Sibling of backdrop): Floating Liquid Glass bottom nav bar (hidden whenever a modal sheet is open so it never overlaps sheet buttons)
-            AnimatedVisibility(
-                visible = !sheetHostState.isShowing,
-                enter = fadeIn(tween(160)),
-                exit = fadeOut(tween(120)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 640.dp)
-            ) {
-                HEXDECKBottomNavigation(
-                    currentTab = currentTab,
-                    pendingFriendRequests = friendRequests.size,
-                    pendingTradeAlerts = pendingTradeAndGiftAlerts,
-                    onSelectTab = viewModel::selectTab,
-                    backdrop = backdrop
-                )
-            }
-        }
-
-        // Layer 5 (Sibling of backdrop, ABOVE top bar & bottom nav): Root Liquid Glass Bottom Sheets
-        LiquidGlassSheetHost(
-            state = sheetHostState,
-            backdrop = backdrop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        if (showHomeChallengesSheet && !isPackOverlayOpen) {
-            ChallengesBottomSheet(
-                backdrop = backdrop,
-                challenges = progressionChallenges,
-                onClaimChallenge = viewModel::claimChallenge,
-                onDismiss = { showHomeChallengesSheet = false }
-            )
-        }
-
-        val pendingLevelUp = levelUpEvent
-        if (pendingLevelUp != null && !isPackOverlayOpen && !showTutorial) {
-            LevelUpCelebrationSheet(
-                backdrop = backdrop,
-                outcome = pendingLevelUp,
-                onDismiss = viewModel::dismissLevelUpEvent
-            )
-        }
-
-        // Layer 5b: Full-screen Friend Binder & Wishlist Inspector Overlay (above top bar & bottom nav, below snackbars)
-        AnimatedVisibility(
-            visible = isFriendBinderOpen,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(180))
-        ) {
-            inspectedFriendBinder?.let { binderState ->
-                FriendBinderScreen(
-                    state = binderState,
-                    catalog = catalog,
-                    myCollection = collection,
-                    myWishlist = wishlist,
-                    onToggleMyWishlist = viewModel::toggleWishlist,
-                    onStartTrade = viewModel::startFriendTrade,
-                    onGiftFriend = viewModel::startFriendGift,
-                    onBack = viewModel::closeFriendBinder
-                )
-            }
-        }
-
-        // Layer 6: Snackbars cleanly elevated above the floating bottom tab bar & overlays
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 640.dp)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = if (isPackOverlayOpen || isFriendBinderOpen || sheetHostState.isShowing) navBottomInset + 16.dp else floatingBottomClearance + 4.dp
-                )
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                containerColor = HexSurface,
-                contentColor = TextPrimary,
-                actionColor = AgedBrass
-            )
-        }
-    }
-    }
-
-    // Full-screen Immersive Pack Rip & Reveal Experience (works when opened from Home or Market)
-    AnimatedVisibility(
-        visible = isPackOverlayOpen,
-        enter = fadeIn(tween(240)),
-        exit = fadeOut(tween(220))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(HexBackground)
-        ) {
-            PackScreen(
-                player = player,
-                catalog = catalog,
-                recentPulls = recentPulls,
-                stage = packStage,
-                selectedTier = selectedPackTier,
-                notificationsEnabled = notificationsEnabled,
-                onToggleNotifications = toggleNotifications,
-                onSelectTier = viewModel::selectPackTier,
-                onBuyPack = { tier, useFreePack, useTimedFreePack ->
-                    if (useTimedFreePack) {
-                        FreePackNotificationHelper.cancelReadyNotification(context)
-                    }
-                    viewModel.purchasePack(
-                        tier = tier,
-                        useFreePack = useFreePack,
-                        useTimedFreePack = useTimedFreePack
-                    )
-                },
-                onTearPack = viewModel::tearPackOpen,
-                onRevealCard = viewModel::revealPulledCard,
-                onFlipAll = viewModel::flipAllPulledCards,
-                onCloseReveal = viewModel::closePackReveal,
-                onOpenMarketplace = {
-                    viewModel.closePackReveal()
-                    viewModel.selectTab(BottomTab.MARKET)
-                },
-                dailyBonusAvailable = dailyBonusAvailable,
-                onClaimDailyBonus = {
-                    if (player.userId.isNotBlank()) {
-                        viewModel.claimDailyLoginBonus { outcome ->
-                            lastClaimedDailyOutcome = outcome
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = bannerTitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = bannerSub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                isSearchActive = false
+                                viewModel.openMarketTrades()
+                            },
+                            modifier = Modifier.testTag("incoming_trade_banner_view")
+                        ) {
+                            Text(
+                                text = "View",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = { dismissedAlertFingerprint = alertFingerprint },
+                            modifier = Modifier.testTag("incoming_trade_banner_dismiss")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Dismiss notification",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
+
+                // Sibling 4: Floating Liquid Glass Tab Bar (never hides on scroll)
+                GlassTabBar(
+                    tabs = tabs,
+                    selected = selectedTabIndex,
+                    haze = hazeState,
+                    tint = glassTint,
+                    reduceMotion = reduceMotion,
+                    onSelect = { index ->
+                        when (index) {
+                            0 -> {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.HOME)
+                            }
+                            1 -> {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.COLLECTION)
+                            }
+                            2 -> {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.MARKET)
+                            }
+                            3 -> {
+                                isSearchActive = false
+                                viewModel.selectTab(BottomTab.BATTLES)
+                            }
+                            4 -> {
+                                isSearchActive = true
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
+            if (showHomeChallengesSheet && !isPackOverlayOpen) {
+                ChallengesBottomSheet(
+                    backdrop = legacyBackdrop,
+                    challenges = progressionChallenges,
+                    onClaimChallenge = viewModel::claimChallenge,
+                    onDismiss = { showHomeChallengesSheet = false }
+                )
+            }
+
+            val pendingLevelUp = levelUpEvent
+            if (pendingLevelUp != null && !isPackOverlayOpen && !showTutorial) {
+                LevelUpCelebrationSheet(
+                    backdrop = legacyBackdrop,
+                    outcome = pendingLevelUp,
+                    onDismiss = viewModel::dismissLevelUpEvent
+                )
+            }
+
+            // Full-screen Friend Binder Inspector Overlay
+            AnimatedVisibility(
+                visible = isFriendBinderOpen,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(180))
+            ) {
+                inspectedFriendBinder?.let { binderState ->
+                    FriendBinderScreen(
+                        state = binderState,
+                        catalog = catalog,
+                        myCollection = collection,
+                        myWishlist = wishlist,
+                        onToggleMyWishlist = viewModel::toggleWishlist,
+                        onStartTrade = { friendCode, wantedCardId, offeredCardId ->
+                            isSearchActive = false
+                            viewModel.startFriendTrade(friendCode, wantedCardId, offeredCardId)
+                        },
+                        onGiftFriend = { friendId, cardId, preferCoins ->
+                            isSearchActive = false
+                            viewModel.startFriendGift(friendId, cardId, preferCoins)
+                        },
+                        onBack = viewModel::closeFriendBinder
+                    )
+                }
+            }
+
+            // Snackbars elevated above floating tab bar
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 560.dp)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (isPackOverlayOpen || isFriendBinderOpen) navBottomInset + 16.dp else navBottomInset + 94.dp
+                    )
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = CircleShape,
+                    containerColor = GlassFallback,
+                    contentColor = Color.White,
+                    actionColor = Color.White
+                )
+            }
+        }
+
+        // Full-screen Immersive Pack Rip & Reveal Experience
+        AnimatedVisibility(
+            visible = isPackOverlayOpen,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(220))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(GlassCanvas)
+            ) {
+                PackScreen(
+                    player = player,
+                    catalog = catalog,
+                    recentPulls = recentPulls,
+                    stage = packStage,
+                    selectedTier = selectedPackTier,
+                    notificationsEnabled = notificationsEnabled,
+                    onToggleNotifications = toggleNotifications,
+                    onSelectTier = viewModel::selectPackTier,
+                    onBuyPack = { tier, useFreePack, useTimedFreePack ->
+                        if (useTimedFreePack) {
+                            FreePackNotificationHelper.cancelReadyNotification(context)
+                        }
+                        viewModel.purchasePack(
+                            tier = tier,
+                            useFreePack = useFreePack,
+                            useTimedFreePack = useTimedFreePack
+                        )
+                    },
+                    onTearPack = viewModel::tearPackOpen,
+                    onRevealCard = viewModel::revealPulledCard,
+                    onFlipAll = viewModel::flipAllPulledCards,
+                    onCloseReveal = viewModel::closePackReveal,
+                    onOpenMarketplace = {
+                        viewModel.closePackReveal()
+                        isSearchActive = false
+                        viewModel.selectTab(BottomTab.MARKET)
+                    },
+                    dailyBonusAvailable = dailyBonusAvailable,
+                    onClaimDailyBonus = {
+                        if (player.userId.isNotBlank()) {
+                            viewModel.claimDailyLoginBonus { outcome ->
+                                lastClaimedDailyOutcome = outcome
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        inspectedCard?.let { card ->
+            val qty = collection[card.id] ?: 0
+            CardDetailView(
+                card = card,
+                cardIndex = card.cardNumber.takeIf { it > 0 },
+                ownedQty = qty,
+                isWishlisted = card.id in wishlist,
+                onToggleWishlist = { viewModel.toggleWishlist(card.id) },
+                onDismiss = { inspectedCard = null },
+                onBurnOne = if (qty > 1) {
+                    { viewModel.sacrificeDuplicate(card.id) }
+                } else null,
+                onBurnAllDuplicates = if (qty > 2) {
+                    {
+                        viewModel.bulkBurnDuplicates(setOf(card.id))
+                        inspectedCard = null
+                    }
+                } else null,
+                onRequestTrade = if (qty == 0) {
+                    {
+                        inspectedCard = null
+                        isSearchActive = false
+                        viewModel.requestTradeForCard(card.id)
+                    }
+                } else null
             )
         }
-    }
 
-    homeInspectedCard?.let { card ->
-        val qty = collection[card.id] ?: 0
-        CardDetailView(
-            card = card,
-            cardIndex = card.cardNumber.takeIf { it > 0 },
-            ownedQty = qty,
-            isWishlisted = card.id in wishlist,
-            onToggleWishlist = { viewModel.toggleWishlist(card.id) },
-            onDismiss = { homeInspectedCard = null },
-            onBurnOne = if (qty > 1) {
-                { viewModel.sacrificeDuplicate(card.id) }
-            } else null,
-            onBurnAllDuplicates = if (qty > 2) {
-                {
-                    viewModel.bulkBurnDuplicates(setOf(card.id))
-                    homeInspectedCard = null
+        inspectedPack?.let { tier ->
+            PackDetailScreen(
+                tier = tier,
+                player = player,
+                catalogCount = catalog.size,
+                onDismiss = { inspectedPack = null },
+                onShowFullRules = { dropRatesPack = tier },
+                onBuy = {
+                    inspectedPack = null
+                    viewModel.purchasePack(tier = tier)
+                },
+                onGemsClick = {
+                    inspectedPack = null
+                    showGemsComingSoon = true
                 }
-            } else null,
-            onRequestTrade = if (qty == 0) {
-                {
-                    homeInspectedCard = null
-                    viewModel.requestTradeForCard(card.id)
+            )
+        }
+
+        dropRatesPack?.let { tier ->
+            PackDropRatesDialog(tier = tier, onDismiss = { dropRatesPack = null })
+        }
+
+        if (showGemsComingSoon) {
+            GemsComingSoonDialog(onDismiss = { showGemsComingSoon = false })
+        }
+
+        if (showDailyRewardsDialog) {
+            com.example.ui.components.DailyLoginRewardDialog(
+                streakState = dailyLoginState,
+                isClaiming = isClaimingDailyReward,
+                lastClaimedOutcome = lastClaimedDailyOutcome,
+                onClaim = {
+                    viewModel.claimDailyLoginBonus { outcome ->
+                        lastClaimedDailyOutcome = outcome
+                    }
+                },
+                onDismiss = {
+                    showDailyRewardsDialog = false
+                    lastClaimedDailyOutcome = null
                 }
-            } else null
-        )
-    }
+            )
+        }
 
-    homeInspectedPack?.let { tier ->
-        PackDetailScreen(
-            tier = tier,
-            player = player,
-            catalogCount = catalog.size,
-            onDismiss = { homeInspectedPack = null },
-            onShowFullRules = { dropRatesPack = tier },
-            onBuy = {
-                homeInspectedPack = null
-                viewModel.purchasePack(tier = tier)
-            },
-            onGemsClick = {
-                homeInspectedPack = null
-                showGemsComingSoon = true
-            }
-        )
-    }
-
-    dropRatesPack?.let { tier ->
-        PackDropRatesDialog(tier = tier, onDismiss = { dropRatesPack = null })
-    }
-
-    if (showGemsComingSoon) {
-        GemsComingSoonDialog(onDismiss = { showGemsComingSoon = false })
-    }
-
-    if (showDailyRewardsDialog) {
-        com.example.ui.components.DailyLoginRewardDialog(
-            streakState = dailyLoginState,
-            isClaiming = isClaimingDailyReward,
-            lastClaimedOutcome = lastClaimedDailyOutcome,
-            onClaim = {
-                viewModel.claimDailyLoginBonus { outcome ->
-                    lastClaimedDailyOutcome = outcome
+        AnimatedVisibility(
+            visible = showTutorial,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(220))
+        ) {
+            TutorialOverlay(
+                onFinish = { targetTab ->
+                    val uid = player.userId
+                    if (uid.isNotBlank()) {
+                        prefs.edit().putBoolean("tutorial_completed_$uid", true).apply()
+                    }
+                    showTutorial = false
+                    if (targetTab != null) {
+                        isSearchActive = false
+                        viewModel.selectTab(targetTab)
+                    }
                 }
-            },
-            onDismiss = {
-                showDailyRewardsDialog = false
-                lastClaimedDailyOutcome = null
-            }
-        )
-    }
-
-    AnimatedVisibility(
-        visible = showTutorial,
-        enter = fadeIn(tween(260)),
-        exit = fadeOut(tween(220))
-    ) {
-        TutorialOverlay(
-            onFinish = { targetTab ->
-                val uid = player.userId
-                if (uid.isNotBlank()) {
-                    prefs.edit().putBoolean("tutorial_completed_$uid", true).apply()
-                }
-                showTutorial = false
-                if (targetTab != null) {
-                    viewModel.selectTab(targetTab)
-                }
-            }
-        )
+            )
+        }
     }
 }

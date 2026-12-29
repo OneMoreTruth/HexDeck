@@ -126,6 +126,28 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ZincBorder
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import com.example.ui.components.GlassAccentButton
+import com.example.ui.components.GlassCapsuleButton
+import com.example.ui.components.GlassCardTile
+import com.example.ui.components.GlassGroupedList
+import com.example.ui.components.GlassHeader
+import com.example.ui.components.GlassListRow
+import com.example.ui.components.GlassPanel
+import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.LocalGlassTint
+import com.example.ui.components.LocalHazeState
+import com.example.ui.components.Segmented
+import com.example.ui.components.glass
+import com.example.ui.theme.Accent
+import com.example.ui.theme.GlassTrayContainer
+
 @Composable
 fun BattleScreen(
     player: PlayerProfile,
@@ -151,7 +173,9 @@ fun BattleScreen(
     onAdvanceRound: () -> Unit,
     onReturnToDeck: (keepDeck: Boolean) -> Unit,
     onGoToPacks: () -> Unit,
-    contentBottomPadding: Dp = 0.dp,
+    onProfileClick: () -> Unit = {},
+    profileBadgeCount: Int = 0,
+    contentBottomPadding: Dp = 120.dp,
     modifier: Modifier = Modifier
 ) {
     if (stage !is BattleStage.DeckSelect) {
@@ -194,6 +218,8 @@ fun BattleScreen(
                 onJoinFriendDuel = onJoinFriendDuel,
                 onJoinLobbyMatch = onJoinLobbyMatch,
                 onGoToPacks = onGoToPacks,
+                onProfileClick = onProfileClick,
+                profileBadgeCount = profileBadgeCount,
                 contentBottomPadding = contentBottomPadding
             )
             is BattleStage.WaitingOpponent -> WaitingOpponentStage(
@@ -238,364 +264,357 @@ private fun DeckSelectStage(
     onJoinFriendDuel: (String) -> Unit,
     onJoinLobbyMatch: (String) -> Unit,
     onGoToPacks: () -> Unit,
-    contentBottomPadding: Dp = 0.dp
+    onProfileClick: () -> Unit = {},
+    profileBadgeCount: Int = 0,
+    contentBottomPadding: Dp = 120.dp
 ) {
+    val haze = LocalHazeState.current
+    val tint = LocalGlassTint.current
+    val haptics = LocalHapticFeedback.current
+
     val ownedCards = remember(catalog, collection) {
         catalog.filter { (collection[it.id] ?: 0) > 0 }.sortedByDescending { it.totalPower }
     }
-    val byId = remember(catalog) { catalog.associateBy { it.id } }
     val totalOwnedCopies = remember(ownedCards, collection) {
         ownedCards.sumOf { collection[it.id] ?: 0 }
     }
-    val haptics = LocalHapticFeedback.current
+    var joinRoomCode by remember { mutableStateOf("") }
+    val soundOn by HexDeckAudioManager.isSoundEnabled.collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Gothic arena header
-        Box(
+    val deckReady = selectedDeck.size == AppConfig.BATTLE_DECK_SIZE
+    val missingCount = (AppConfig.BATTLE_DECK_SIZE - selectedDeck.size).coerceAtLeast(0)
+
+    if (catalog.isEmpty() || totalOwnedCopies < AppConfig.BATTLE_DECK_SIZE) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(listOf(DeepCrimson.copy(alpha = 0.4f), HexBackground))
-                )
-                .border(0.75.dp, HexBorder)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = contentBottomPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
-                            .background(HexSurface)
-                            .border(1.dp, BrightCrimson.copy(alpha = 0.6f), RoundedCornerShape(HexDeckTokens.TileCorner)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = BrightCrimson, modifier = Modifier.size(22.dp))
-                    }
-                    Column {
-                        Text(
-                            "Battle Arena",
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontFamily = PirataOneFontFamily,
-                                color = TextPrimary
-                            )
-                        )
-                        Text(
-                            "${AppConfig.BATTLE_DECK_SIZE}-Card Hand · ${AppConfig.BATTLE_ROUNDS} Rounds · ${player.wins}W - ${player.losses}L",
-                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                        )
-                    }
-                }
-                val soundOn by HexDeckAudioManager.isSoundEnabled.collectAsState()
-                IconButton(
-                    onClick = { HexDeckAudioManager.toggleSound() },
-                    modifier = Modifier.testTag("battle_sound_toggle_button")
+            GlassHeader(
+                title = "Battle",
+                coins = player.coins,
+                shards = player.shards,
+                username = player.username,
+                profileBadgeCount = profileBadgeCount,
+                onProfileClick = onProfileClick
+            )
+            GlassPanel(contentPadding = PaddingValues(24.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
-                        imageVector = if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = if (soundOn) "Mute sound effects and ambience" else "Unmute sound effects and ambience",
-                        tint = if (soundOn) TextPrimary else TextSecondary
+                        imageVector = Icons.Default.Style,
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(40.dp)
                     )
-                }
-            }
-        }
-
-        if (catalog.isEmpty() || totalOwnedCopies < AppConfig.BATTLE_DECK_SIZE) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = 28.dp,
-                        end = 28.dp,
-                        top = 28.dp,
-                        bottom = 28.dp + contentBottomPadding
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Default.Style, contentDescription = null, tint = BrightCrimson, modifier = Modifier.size(44.dp))
                     Text(
-                        if (catalog.isEmpty()) "Awaiting Card Catalog" else "Build Your ${AppConfig.BATTLE_DECK_SIZE}-Card Hand",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = PirataOneFontFamily, color = TextPrimary),
+                        text = if (catalog.isEmpty()) "Awaiting card catalog" else "Build your ${AppConfig.BATTLE_DECK_SIZE}-card hand",
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        if (catalog.isEmpty()) "No stock cards included. Add your trading cards to unlock battles."
-                        else "You need at least ${AppConfig.BATTLE_DECK_SIZE} cards to enter the 5-round arena. Currently owned: $totalOwnedCopies.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary),
+                        text = if (catalog.isEmpty()) {
+                            "No cards are loaded yet."
+                        } else {
+                            "You need at least ${AppConfig.BATTLE_DECK_SIZE} cards to enter the arena. Currently owned: $totalOwnedCopies."
+                        },
+                        color = TextSecondary,
+                        fontSize = 15.sp,
                         textAlign = TextAlign.Center
                     )
                     if (catalog.isNotEmpty()) {
-                        PrimaryActionButton(
-                            text = "OPEN PACKS",
+                        GlassPrimaryButton(
+                            text = "Open packs",
                             onClick = onGoToPacks,
-                            height = 50.dp,
                             modifier = Modifier.testTag("go_to_packs_from_battle")
                         )
                     }
                 }
             }
-            return@Column
         }
+        return
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(HexSurface)
-                .border(0.75.dp, HexBorder)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            BattleModeSelector(
-                selectedMode = selectedMode,
-                onSelectMode = onSelectMode
-            )
+    val rewardLabel = when (selectedMode) {
+        BattleMode.BOT -> "Win ${selectedDifficulty.winCoins} coins"
+        BattleMode.STRANGER -> "Win ${AppConfig.BATTLE_PVP_WIN_COINS} coins • Public PvP"
+        BattleMode.FRIEND -> "Win ${AppConfig.BATTLE_PVP_WIN_COINS} coins • Private Duel"
+    }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "HAND: ${selectedDeck.size} / ${AppConfig.BATTLE_DECK_SIZE} · ${AppConfig.BATTLE_ROUNDS} ROUNDS",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = if (selectedDeck.size == AppConfig.BATTLE_DECK_SIZE) SuccessEmerald else TextPrimary,
-                        fontSize = 11.5.sp
-                    )
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selectedDeck.isNotEmpty()) {
-                        SecondaryActionButton(
-                            text = "CLEAR",
-                            onClick = onClearDeck,
-                            borderColor = HexBorder,
-                            contentColor = TextSecondary
-                        )
-                    }
-                    SecondaryActionButton(
-                        text = "AUTO-PICK",
-                        onClick = onAutoPick,
-                        icon = Icons.Default.Bolt,
-                        borderColor = TarnishedGold.copy(alpha = 0.55f),
-                        contentColor = TarnishedGold,
-                        modifier = Modifier.testTag("auto_pick_deck_button")
-                    )
-                }
-            }
-
-            // 6-slot visual hand tray so the user can inspect and tap-to-remove drafted cards
-            SixCardHandTray(
-                selectedDeck = selectedDeck,
-                byId = byId,
-                onRemoveCard = { cardId ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleDeckCard(cardId)
-                }
-            )
-
-            val deckReady = selectedDeck.size == AppConfig.BATTLE_DECK_SIZE
-            val missingCount = (AppConfig.BATTLE_DECK_SIZE - selectedDeck.size).coerceAtLeast(0)
-
-            AnimatedContent(
-                targetState = selectedMode,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-                label = "battle_mode_panel"
-            ) { mode ->
-                when (mode) {
-                    BattleMode.BOT -> BotModePanel(
-                        selectedDifficulty = selectedDifficulty,
-                        deckReady = deckReady,
-                        missingCount = missingCount,
-                        onSelectDifficulty = onSelectDifficulty,
-                        onStartBattle = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onStartBattle()
-                        }
-                    )
-                    BattleMode.STRANGER -> StrangerModePanel(
-                        waitingPublicMatches = waitingMatches,
-                        deckReady = deckReady,
-                        missingCount = missingCount,
-                        onQuickMatch = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onStartQuickMatch()
-                        },
-                        onJoinMatch = { matchId ->
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onJoinLobbyMatch(matchId)
-                        }
-                    )
-                    BattleMode.FRIEND -> FriendModePanel(
-                        deckReady = deckReady,
-                        missingCount = missingCount,
-                        onCreatePrivateDuel = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onCreateFriendDuel()
-                        },
-                        onJoinByCode = { code ->
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onJoinFriendDuel(code)
-                        }
-                    )
-                }
-            }
-        }
-
+    // Root Box so the sticky glass tray floats cleanly above the tab bar
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("battle_screen")
+    ) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 112.dp),
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 14.dp,
-                bottom = 14.dp + contentBottomPadding
+                top = 0.dp,
+                bottom = contentBottomPadding + 116.dp
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(ownedCards, key = { it.id }) { card ->
-                val ownedQty = collection[card.id] ?: 0
-                val pickedCount = selectedDeck.count { it == card.id }
-                val isPicked = pickedCount > 0
-                Box(
-                    modifier = Modifier
-                        .then(
-                            if (isPicked) {
-                                Modifier.shadow(
-                                    elevation = 14.dp,
-                                    shape = RoundedCornerShape(HexDeckTokens.TileCorner),
-                                    ambientColor = BrightCrimson.copy(alpha = 0.55f),
-                                    spotColor = BrightCrimson.copy(alpha = 0.7f)
-                                )
-                            } else {
-                                Modifier
+            item(span = { GridItemSpan(maxLineSpan) }, key = "battle_header") {
+                GlassHeader(
+                    title = "Battle",
+                    coins = player.coins,
+                    shards = player.shards,
+                    username = player.username,
+                    profileBadgeCount = profileBadgeCount,
+                    onProfileClick = onProfileClick
+                )
+            }
+
+            item(span = { GridItemSpan(maxLineSpan) }, key = "battle_controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Mode switcher: Bots / Strangers / Friends
+                    Segmented(
+                        options = BattleMode.entries.map { it.label },
+                        selected = selectedMode.label,
+                        haze = haze,
+                        tint = tint,
+                        onSelect = { label ->
+                            BattleMode.entries.firstOrNull { it.label == label }?.let(onSelectMode)
+                        }
+                    )
+
+                    // Segmented difficulty when in Bot mode
+                    if (selectedMode == BattleMode.BOT) {
+                        Segmented(
+                            options = BotDifficulty.entries.map { it.label },
+                            selected = selectedDifficulty.label,
+                            haze = haze,
+                            tint = tint,
+                            onSelect = { label ->
+                                BotDifficulty.entries.firstOrNull { it.label == label }?.let(onSelectDifficulty)
                             }
                         )
-                        .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onToggleDeckCard(card.id) }
-                        .testTag("battle_pick_${card.id}")
-                ) {
-                    HorrorCardView(
-                        card = card,
-                        isOwned = true,
-                        ownedCount = ownedQty,
-                        isCompact = true,
-                        isSelected = isPicked,
-                        animateAmbientEffects = false,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (isPicked) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(HexDeckTokens.ButtonCorner))
-                                .background(BloodRed)
-                                .border(1.25.dp, BrightCrimson, RoundedCornerShape(HexDeckTokens.ButtonCorner))
-                                .size(24.dp),
-                            contentAlignment = Alignment.Center
+                    }
+
+                    // Reward + Pick best 6 + Sound row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = rewardLabel,
+                            color = TextSecondary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(pickedCount.toString(), style = MaterialTheme.typography.labelSmall.copy(color = TextPrimary, fontWeight = FontWeight.Bold))
+                            if (selectedDeck.isNotEmpty()) {
+                                GlassCapsuleButton(
+                                    text = "Clear",
+                                    onClick = onClearDeck,
+                                    modifier = Modifier.testTag("clear_deck_button")
+                                )
+                            }
+                            GlassCapsuleButton(
+                                text = "Pick best 6",
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAutoPick()
+                                },
+                                modifier = Modifier.testTag("auto_pick_deck_button")
+                            )
+                            IconButton(
+                                onClick = { HexDeckAudioManager.toggleSound() },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .glass(haze = haze, shape = CircleShape, tint = tint)
+                                    .testTag("battle_sound_toggle_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (soundOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                    contentDescription = if (soundOn) "Mute sound effects" else "Unmute sound effects",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Strangers live waiting lobby
+                    if (selectedMode == BattleMode.STRANGER && waitingMatches.isNotEmpty()) {
+                        GlassGroupedList(haze = haze, tint = tint) {
+                            waitingMatches.take(4).forEachIndexed { idx, match ->
+                                GlassListRow(
+                                    title = match.hostName.ifBlank { "Challenger" },
+                                    subtitle = "Open public duel • 5 rounds",
+                                    trailingText = if (deckReady) "Join" else "Pick 6",
+                                    accentTextColor = if (deckReady) Accent else TextSecondary,
+                                    showDividerAbove = idx > 0,
+                                    onClick = if (deckReady) {
+                                        {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onJoinLobbyMatch(match.id)
+                                        }
+                                    } else null
+                                )
+                            }
+                        }
+                    }
+
+                    // Friend private room code join
+                    if (selectedMode == BattleMode.FRIEND) {
+                        GlassPanel(contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.10f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (joinRoomCode.isEmpty()) {
+                                        Text(
+                                            text = "Enter friend room code",
+                                            color = TextSecondary,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = joinRoomCode,
+                                        onValueChange = { joinRoomCode = it.uppercase().take(12) },
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            color = Color.White,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        cursorBrush = SolidColor(Color.White),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("friend_room_code_input")
+                                    )
+                                }
+                                GlassPrimaryButton(
+                                    text = "Join",
+                                    enabled = deckReady && joinRoomCode.trim().length >= 4,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onJoinFriendDuel(joinRoomCode.trim())
+                                    },
+                                    modifier = Modifier.testTag("join_friend_room_button")
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun SixCardHandTray(
-    selectedDeck: List<String>,
-    byId: Map<String, HorrorCard>,
-    onRemoveCard: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        repeat(AppConfig.BATTLE_DECK_SIZE) { index ->
-            val card = selectedDeck.getOrNull(index)?.let { byId[it] }
-            val slotModifier = Modifier
-                .weight(1f)
-                .minimumInteractiveComponentSize()
-                .height(50.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (card != null) Obsidian else Obsidian.copy(alpha = 0.55f))
-                .border(
-                    width = if (card != null) 1.25.dp else 1.dp,
-                    color = if (card != null) card.rarity.color.copy(alpha = 0.85f) else ZincBorder.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(10.dp)
+            items(
+                items = ownedCards,
+                key = { it.id },
+                contentType = { "card_tile" }
+            ) { card ->
+                val ownedQty = collection[card.id] ?: 0
+                val pickedCount = selectedDeck.count { it == card.id }
+                val isPicked = pickedCount > 0
+                GlassCardTile(
+                    card = card,
+                    isOwned = true,
+                    ownedCount = if (pickedCount > 1) pickedCount else ownedQty,
+                    isPicked = isPicked,
+                    badgeText = if (isPicked) "Picked ($pickedCount)" else null,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleDeckCard(card.id)
+                    },
+                    modifier = Modifier.testTag("battle_pick_${card.id}")
                 )
-                .let { base ->
-                    if (card != null) base.clickable { onRemoveCard(card.id) } else base
-                }
-                .testTag("deck_slot_${index + 1}")
+            }
+        }
 
-            Box(modifier = slotModifier, contentAlignment = Alignment.Center) {
-                if (card != null) {
-                    val artRes = card.artResId
-                    if (artRes != null) {
-                        Image(
-                            painter = painterResource(id = artRes),
-                            contentDescription = "Selected ${card.name}, tap to remove",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Obsidian.copy(alpha = 0.72f))
-                                    )
-                                )
-                        )
-                    }
-                    Text(
-                        text = card.name.split(" ").first(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = BoneWhite,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 3.dp, vertical = 2.dp)
-                    )
+        // Sticky Glass Tray anchored directly above the floating GlassTabBar
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = (contentBottomPadding - 22.dp).coerceAtLeast(88.dp)
+                )
+                .glass(
+                    haze = haze,
+                    shape = RoundedCornerShape(28.dp),
+                    tint = 0.80f,
+                    tintColor = GlassTrayContainer
+                )
+                .padding(14.dp)
+                .testTag("battle_sticky_tray"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 6 horizontal progress segments
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = "${selectedDeck.size} of ${AppConfig.BATTLE_DECK_SIZE} cards picked"
+                    },
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                repeat(AppConfig.BATTLE_DECK_SIZE) { index ->
+                    val filled = index < selectedDeck.size
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(2.dp)
-                            .size(14.dp)
+                            .weight(1f)
+                            .height(8.dp)
                             .clip(CircleShape)
-                            .background(Obsidian.copy(alpha = 0.82f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Remove ${card.name}",
-                            tint = AshGray,
-                            modifier = Modifier.size(10.dp)
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "${index + 1}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = AshGray.copy(alpha = 0.55f),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        )
+                            .background(if (filled) Color.White else Color.White.copy(alpha = 0.16f))
                     )
                 }
             }
+
+            val startLabel = when {
+                !deckReady -> "Choose $missingCount more"
+                selectedMode == BattleMode.BOT -> "Start battle"
+                selectedMode == BattleMode.STRANGER -> "Find online match"
+                else -> "Create private room"
+            }
+
+            GlassAccentButton(
+                text = startLabel,
+                enabled = deckReady,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    when (selectedMode) {
+                        BattleMode.BOT -> onStartBattle()
+                        BattleMode.STRANGER -> onStartQuickMatch()
+                        BattleMode.FRIEND -> onCreateFriendDuel()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("battle_start_button")
+            )
         }
     }
 }

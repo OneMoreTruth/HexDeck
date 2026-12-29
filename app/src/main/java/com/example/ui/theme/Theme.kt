@@ -5,38 +5,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val HexDeckDarkColorScheme = darkColorScheme(
-    primary = BloodRed,
-    onPrimary = TextPrimary,
+    primary = Accent,
+    onPrimary = Color.White,
     primaryContainer = BurgundyContainer,
-    onPrimaryContainer = TextPrimary,
-    secondary = TarnishedGold,
-    onSecondary = HexBackground,
-    secondaryContainer = HexSurfaceHigh,
-    onSecondaryContainer = TextPrimary,
-    tertiary = BrightCrimson,
-    onTertiary = TextPrimary,
-    background = HexBackground,
-    onBackground = TextPrimary,
+    onPrimaryContainer = Color.White,
+    secondary = Color.White,
+    onSecondary = GlassButtonTextDark,
+    secondaryContainer = GlassFallback,
+    onSecondaryContainer = Color.White,
+    tertiary = RingWinRateColor,
+    onTertiary = GlassButtonTextDark,
+    background = GlassCanvas,
+    onBackground = Color.White,
     surface = HexSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = HexSurfaceHigh,
+    onSurface = Color.White,
+    surfaceVariant = GlassFallback,
     onSurfaceVariant = TextSecondary,
     outline = HexBorder,
-    outlineVariant = AntiqueBorder,
-    error = BrightCrimson,
-    onError = TextPrimary
+    outlineVariant = HexBorderStrong,
+    error = Accent,
+    onError = Color.White
 )
 
-// Tighter gothic corners: 6dp buttons/chips, 10dp tiles, 16dp panels/sheets
+// Liquid Glass geometry: 16dp cards, 28dp panels, 36dp sheets
 private val HexDeckShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(16.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp)
 )
 
 @Composable

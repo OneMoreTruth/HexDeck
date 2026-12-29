@@ -13,36 +13,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,13 +42,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,46 +58,39 @@ import androidx.compose.ui.unit.sp
 import com.example.audio.HexDeckAudioManager
 import com.example.config.AppConfig
 import com.example.model.AccountProgression
-import com.example.model.ChallengeProgress
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
 import com.example.model.HorrorCard
 import com.example.model.PlayerProfile
 import com.example.model.TradeHistoryEntry
 import com.example.model.formatCount
-import com.example.ui.components.AccountProgressionHeroCard
 import com.example.ui.components.ChallengesBottomSheet
-import com.example.ui.components.CollectionProgress
-import com.example.ui.components.GothicOutlinedListRow
-import com.example.ui.components.HexDeckTokens
-import com.example.ui.components.LiquidGlassBottomSheet
-import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.GlassAccentButton
+import com.example.ui.components.GlassGroupedList
+import com.example.ui.components.GlassHeader
+import com.example.ui.components.GlassListRow
+import com.example.ui.components.GlassPanel
+import com.example.ui.components.GlassPreferences
+import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.GlassSectionHeading
+import com.example.ui.components.LiquidSheetDefaults
+import com.example.ui.components.LocalGlassTint
+import com.example.ui.components.LocalGlassTintSetter
+import com.example.ui.components.LocalHazeState
+import com.example.ui.components.ProgressRingsPanel
 import com.example.ui.components.ProgressionRoadmapSheet
-import com.example.ui.components.SecondaryActionButton
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.StatusPill
-import com.example.ui.theme.AntiqueBorder
-import com.example.ui.theme.BloodRed
-import com.example.ui.theme.BrightCrimson
-import com.example.ui.theme.BurgundyContainer
-import com.example.ui.theme.HexBackground
-import com.example.ui.theme.HexBorder
-import com.example.ui.theme.HexCharcoal
-import com.example.ui.theme.HexSurface
-import com.example.ui.theme.HexSurfaceHigh
-import com.example.ui.theme.PirataOneFontFamily
-import com.example.ui.theme.StatusDanger
-import com.example.ui.theme.SuccessEmerald
-import com.example.ui.theme.TarnishedGold
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
+import com.example.ui.components.glass
+import com.example.ui.theme.Accent
+import com.example.ui.theme.GlassDivider
+import com.example.ui.theme.RingCollectionColor
 import com.example.ui.theme.TextSecondary
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.delay
 
 private enum class ProfileSubView { OVERVIEW, FRIENDS }
 private enum class ProfileSheet { NONE, CHALLENGES, ROADMAP, TRADE_HISTORY, MILESTONES, SIGN_OUT }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     player: PlayerProfile,
@@ -125,639 +111,621 @@ fun ProfileScreen(
     onGiftFriend: (FriendProfile) -> Unit = {},
     onOpenTutorial: () -> Unit,
     onSignOut: () -> Unit,
-    contentBottomPadding: Dp = 0.dp,
+    onNavigateMarket: () -> Unit = onOpenTradeTab,
+    onNavigateBattles: () -> Unit = {},
+    contentBottomPadding: Dp = 120.dp,
     modifier: Modifier = Modifier
 ) {
+    val haze = LocalHazeState.current
+    val glassTint = LocalGlassTint.current
+    val setGlassTint = LocalGlassTintSetter.current
+    val clipboard = LocalClipboardManager.current
+    val legacyBackdrop = rememberLayerBackdrop()
+
     var subView by remember { mutableStateOf(ProfileSubView.OVERVIEW) }
     var activeSheet by remember { mutableStateOf(ProfileSheet.NONE) }
-    val soundEnabled by HexDeckAudioManager.isSoundEnabled.collectAsState()
-    val clipboard = LocalClipboardManager.current
-    var copiedCode by remember { mutableStateOf(false) }
+    var copiedFriendId by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copiedFriendId) {
+        if (copiedFriendId) {
+            delay(1800L)
+            copiedFriendId = false
+        }
+    }
 
     if (subView != ProfileSubView.OVERVIEW) {
         BackHandler { subView = ProfileSubView.OVERVIEW }
     }
 
-    when (subView) {
-        ProfileSubView.FRIENDS -> {
-            Column(modifier = modifier.fillMaxSize()) {
-                SubViewHeader(title = "Friends", onBack = { subView = ProfileSubView.OVERVIEW })
-                FriendsScreen(
-                    ownFriendCode = player.friendCode,
-                    friendMilestoneClaimed = player.friendMilestoneClaimed,
-                    friends = friends,
-                    requests = friendRequests,
-                    onSendRequest = onSendFriendRequest,
-                    onRespond = onRespondFriendRequest,
-                    onBlock = onBlockFriend,
-                    onClaimMilestone = onClaimFriendMilestone,
-                    onOpenTradeTab = onOpenTradeTab,
-                    onViewFriendBinder = onViewFriendBinder,
-                    onGiftFriend = onGiftFriend,
-                    contentBottomPadding = contentBottomPadding,
-                    modifier = Modifier.weight(1f)
+    val soundEnabled by HexDeckAudioManager.isSoundEnabled.collectAsState()
+    val ownedUniqueCount = remember(collection, catalog) {
+        catalog.count { (collection[it.id] ?: 0) > 0 }
+    }
+    val activeFriendsCount = remember(friends) {
+        friends.count { it.status == "ACTIVE" }
+    }
+    val progression = player.progression
+    val challenges = remember(player, ownedUniqueCount, activeFriendsCount) {
+        AccountProgression.evaluateChallenges(
+            player = player,
+            ownedUniqueCards = ownedUniqueCount,
+            activeFriendsCount = activeFriendsCount
+        )
+    }
+    val claimableChallengeCount = remember(challenges) {
+        challenges.count { it.isClaimable }
+    }
+    val canClaimFriendMilestone = activeFriendsCount >= AppConfig.FRIEND_MILESTONE_TARGET && !player.friendMilestoneClaimed
+
+    if (subView == ProfileSubView.FRIENDS) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("profile_friends_subview")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .glass(haze = haze, shape = CircleShape, tint = glassTint)
+                        .clickable(role = Role.Button) { subView = ProfileSubView.OVERVIEW }
+                        .testTag("friends_back_to_profile"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back to Profile",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Text(
+                    text = "Friends",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            FriendsScreen(
+                ownFriendCode = player.friendCode,
+                friendMilestoneClaimed = player.friendMilestoneClaimed,
+                friends = friends,
+                requests = friendRequests,
+                onSendRequest = onSendFriendRequest,
+                onRespond = onRespondFriendRequest,
+                onBlock = onBlockFriend,
+                onClaimMilestone = onClaimFriendMilestone,
+                onOpenTradeTab = onOpenTradeTab,
+                onViewFriendBinder = onViewFriendBinder,
+                onGiftFriend = onGiftFriend,
+                contentBottomPadding = contentBottomPadding,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("profile_screen"),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 0.dp,
+            bottom = contentBottomPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "profile_header") {
+            GlassHeader(
+                title = "Profile",
+                coins = player.coins,
+                shards = player.shards,
+                username = player.username,
+                profileBadgeCount = friendRequests.size + claimableChallengeCount,
+                onProfileClick = {}
+            )
+        }
+
+        // Centered Name Panel — STRICTLY NO EMAIL SHOWN ON THIS SCREEN
+        item(key = "profile_name_panel") {
+            GlassPanel(
+                haze = haze,
+                tint = glassTint,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                modifier = Modifier.testTag("profile_name_panel")
+            ) {
+                Text(
+                    text = player.username.ifBlank { "Collector" },
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${progression.title}, level ${progression.level}",
+                    color = TextSecondary,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
 
-        ProfileSubView.OVERVIEW -> {
-            val profileBackdrop = rememberLayerBackdrop()
-            val ownedUnique = remember(collection, catalog) {
-                catalog.count { (collection[it.id] ?: 0) > 0 }
-            }
-            val totalMatches = player.wins + player.losses
-            val winRate = if (totalMatches > 0) ((player.wins * 100f) / totalMatches).toInt() else 0
-            val activeFriends = remember(friends) { friends.count { it.status == "ACTIVE" } }
-            val canClaimMilestone = activeFriends >= AppConfig.FRIEND_MILESTONE_TARGET && !player.friendMilestoneClaimed
-            val catalogById = remember(catalog) { catalog.associateBy { it.id } }
-            val progressionSnapshot = remember(player.xp) { player.progression }
-            val challenges = remember(player, ownedUnique, activeFriends) {
-                AccountProgression.evaluateChallenges(
-                    player = player,
-                    ownedUniqueCards = ownedUnique,
-                    activeFriendsCount = activeFriends
-                )
-            }
-            val claimableChallenges = remember(challenges) { challenges.count { it.isClaimable } }
+        // Three Progress Rings: Level, Collection, Win Rate
+        item(key = "profile_rings") {
+            ProgressRingsPanel(
+                player = player,
+                ownedUniqueCount = ownedUniqueCount,
+                totalCatalogCount = catalog.size,
+                haze = haze,
+                tint = glassTint
+            )
+        }
 
-            val achievements = remember(ownedUnique, player.wins, player.packsOpened, activeFriends, player.friendMilestoneClaimed) {
-                listOf(
-                    DerivedAchievement("First Pull", "Open 1 booster pack", player.packsOpened >= 1),
-                    DerivedAchievement("Vault Keeper", "Collect 15 unique cards", ownedUnique >= 15),
-                    DerivedAchievement("Arena Victor", "Win 5 battles", player.wins >= 5),
-                    DerivedAchievement(
-                        "Inner Circle",
-                        "Add ${AppConfig.FRIEND_MILESTONE_TARGET} friends (+${formatCount(AppConfig.FRIEND_MILESTONE_REWARD_COINS)} Coins)",
-                        activeFriends >= AppConfig.FRIEND_MILESTONE_TARGET || player.friendMilestoneClaimed
+        // Account grouped glass list
+        item(key = "profile_account_section") {
+            Column {
+                GlassSectionHeading(title = "Account")
+                GlassGroupedList(haze = haze, tint = glassTint) {
+                    GlassListRow(
+                        title = "Friend ID",
+                        trailingText = when {
+                            copiedFriendId -> "Copied"
+                            player.friendCode.isNotBlank() -> player.friendCode
+                            else -> "Loading..."
+                        },
+                        accentTextColor = if (copiedFriendId) RingCollectionColor else TextSecondary,
+                        showDividerAbove = false,
+                        onClick = {
+                            if (player.friendCode.isNotBlank()) {
+                                clipboard.setText(AnnotatedString(player.friendCode))
+                                copiedFriendId = true
+                            }
+                        },
+                        modifier = Modifier.testTag("profile_copy_friend_id")
                     )
-                )
-            }
-            val unlockedCount = achievements.count { it.unlocked }
 
-            Box(modifier = modifier.fillMaxSize()) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(profileBackdrop)
-                        .testTag("profile_screen"),
-                    contentPadding = PaddingValues(
-                        start = HexDeckTokens.ScreenHorizontalPadding,
-                        end = HexDeckTokens.ScreenHorizontalPadding,
-                        top = 12.dp,
-                        bottom = 24.dp + contentBottomPadding
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Identity Header Card (matches reference profile top block)
-                    item {
-                        val headerShape = RoundedCornerShape(HexDeckTokens.PanelCorner)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(headerShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(BurgundyContainer.copy(alpha = 0.52f), HexSurface)
-                                    )
-                                )
-                                .border(1.dp, AntiqueBorder.copy(alpha = 0.65f), headerShape)
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(62.dp)
-                                        .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
-                                        .background(HexSurfaceHigh)
-                                        .border(1.5.dp, TarnishedGold, RoundedCornerShape(HexDeckTokens.TileCorner)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = player.username.firstOrNull()?.uppercase() ?: "H",
-                                        style = MaterialTheme.typography.displayMedium.copy(
-                                            fontFamily = PirataOneFontFamily,
-                                            color = TextPrimary
-                                        )
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = player.username.ifBlank { "Collector" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontFamily = PirataOneFontFamily,
-                                            color = TextPrimary,
-                                            fontSize = 26.sp
-                                        )
-                                    )
-                                    if (player.email.isNotBlank()) {
-                                        Text(
-                                            text = player.email,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                                        )
-                                    }
-                                    if (player.friendCode.isNotBlank()) {
-                                        Text(
-                                            text = "ID · ${player.friendCode}",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                color = TarnishedGold,
-                                                letterSpacing = 1.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        )
-                                    }
-                                }
-                            }
+                    GlassListRow(
+                        title = "Packs opened",
+                        trailingText = formatCount(player.packsOpened),
+                        showDividerAbove = true,
+                        onClick = onNavigateMarket,
+                        modifier = Modifier.testTag("profile_packs_opened")
+                    )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PrimaryActionButton(
-                                    text = if (copiedCode) "CODE COPIED" else "COPY FRIEND ID",
-                                    onClick = {
-                                        if (player.friendCode.isNotBlank()) {
-                                            clipboard.setText(AnnotatedString(player.friendCode))
-                                            copiedCode = true
-                                        }
-                                    },
-                                    icon = if (copiedCode) Icons.Default.CheckCircle else Icons.Default.ContentCopy,
-                                    containerColor = BloodRed,
-                                    height = 48.dp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SecondaryActionButton(
-                                    text = "FRIENDS ($activeFriends)",
-                                    onClick = { subView = ProfileSubView.FRIENDS },
-                                    icon = Icons.Default.People,
-                                    borderColor = TarnishedGold.copy(alpha = 0.55f),
-                                    contentColor = TextPrimary,
-                                    height = 48.dp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
+                    GlassListRow(
+                        title = "Battles won",
+                        trailingText = formatCount(player.wins),
+                        showDividerAbove = true,
+                        onClick = onNavigateBattles,
+                        modifier = Modifier.testTag("profile_battles_won")
+                    )
 
-                    // Account Progression Hero Showcase (Rank, Level, Title, XP bar, Next Level Rewards)
-                    item {
-                        AccountProgressionHeroCard(
-                            snapshot = progressionSnapshot,
-                            claimableChallenges = claimableChallenges,
-                            onOpenChallenges = { activeSheet = ProfileSheet.CHALLENGES },
-                            onOpenRoadmap = { activeSheet = ProfileSheet.ROADMAP }
+                    GlassListRow(
+                        title = "Friends & requests",
+                        trailingText = "$activeFriendsCount active",
+                        badgeCount = friendRequests.size,
+                        showDividerAbove = true,
+                        onClick = { subView = ProfileSubView.FRIENDS },
+                        modifier = Modifier.testTag("profile_friends_row")
+                    )
+
+                    if (canClaimFriendMilestone) {
+                        GlassListRow(
+                            title = "${AppConfig.FRIEND_MILESTONE_TARGET}-Friend milestone",
+                            trailingText = "Claim +${formatCount(AppConfig.FRIEND_MILESTONE_REWARD_COINS)} coins",
+                            accentTextColor = RingCollectionColor,
+                            showDividerAbove = true,
+                            onClick = onClaimFriendMilestone,
+                            modifier = Modifier.testTag("profile_claim_friend_milestone")
                         )
                     }
 
-                    // Compact Collector Stats Card
-                    item {
-                        val panelShape = RoundedCornerShape(HexDeckTokens.PanelCorner)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(panelShape)
-                                .background(HexSurface)
-                                .border(1.dp, HexBorder, panelShape)
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CollectionProgress(
-                                ownedUnique = ownedUnique,
-                                totalCatalog = catalog.size
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                StatTile("Packs", player.packsOpened.toString(), Icons.Default.Style, Modifier.weight(1f))
-                                StatTile("Wins", player.wins.toString(), Icons.Default.Shield, Modifier.weight(1f))
-                                StatTile("Win Rate", "$winRate%", Icons.Default.EmojiEvents, Modifier.weight(1f))
-                            }
-                        }
-                    }
+                    GlassListRow(
+                        title = "Collector challenges",
+                        trailingText = if (claimableChallengeCount > 0) "Claim XP" else "View",
+                        badgeCount = claimableChallengeCount,
+                        accentTextColor = if (claimableChallengeCount > 0) RingCollectionColor else TextSecondary,
+                        showDividerAbove = true,
+                        onClick = { activeSheet = ProfileSheet.CHALLENGES },
+                        modifier = Modifier.testTag("profile_challenges_row")
+                    )
 
-                    if (canClaimMilestone) {
-                        item {
-                            PrimaryActionButton(
-                                text = "CLAIM 5-FRIEND BONUS (+${formatCount(AppConfig.FRIEND_MILESTONE_REWARD_COINS)} COINS)",
-                                onClick = onClaimFriendMilestone,
-                                icon = Icons.Default.CardGiftcard,
-                                containerColor = TarnishedGold,
-                                contentColor = HexBackground,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    GlassListRow(
+                        title = "XP & level guide",
+                        trailingText = "${formatCount(player.xp)} XP",
+                        showDividerAbove = true,
+                        onClick = { activeSheet = ProfileSheet.ROADMAP },
+                        modifier = Modifier.testTag("profile_roadmap_row")
+                    )
 
-                    // Outlined List Rows (matching reference Profile screen anatomy)
-                    item {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        SectionHeader(title = "Account & Rituals")
-                    }
+                    GlassListRow(
+                        title = "Past trades",
+                        trailingText = "${tradeHistory.size}",
+                        showDividerAbove = true,
+                        onClick = { activeSheet = ProfileSheet.TRADE_HISTORY },
+                        modifier = Modifier.testTag("profile_trade_history_row")
+                    )
 
-                    item {
-                        GothicOutlinedListRow(
-                            title = "Friends & Requests",
-                            subtitle = "$activeFriends active · ${activeFriends.coerceAtMost(AppConfig.FRIEND_MILESTONE_TARGET)}/${AppConfig.FRIEND_MILESTONE_TARGET} milestone",
-                            leadingIcon = Icons.Default.People,
-                            leadingTint = TarnishedGold,
-                            onClick = { subView = ProfileSubView.FRIENDS },
-                            modifier = Modifier.testTag("profile_open_friends_card")
-                        ) {
-                            if (friendRequests.isNotEmpty()) {
-                                StatusPill("${friendRequests.size} Pending", BrightCrimson)
-                            } else {
-                                Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
+                    GlassListRow(
+                        title = "Milestones & honors",
+                        trailingText = progression.rankBadge,
+                        showDividerAbove = true,
+                        onClick = { activeSheet = ProfileSheet.MILESTONES },
+                        modifier = Modifier.testTag("profile_milestones_row")
+                    )
+                }
+            }
+        }
 
-                    item {
-                        GothicOutlinedListRow(
-                            title = "Past Trades",
-                            subtitle = if (tradeHistory.isEmpty()) "No completed trades yet" else "${tradeHistory.size} trade record${if (tradeHistory.size == 1) "" else "s"}",
-                            leadingIcon = Icons.Default.History,
-                            leadingTint = TextSecondary,
-                            onClick = { activeSheet = ProfileSheet.TRADE_HISTORY },
-                            modifier = Modifier.testTag("profile_past_trades_row")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                        }
+        // Glass customization slider ("Clear to tinted", 4%-40%, persisted)
+        item(key = "profile_glass_section") {
+            Column {
+                GlassSectionHeading(title = "Glass")
+                GlassPanel(
+                    haze = haze,
+                    tint = glassTint,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Clear to tinted",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "${(glassTint * 100f).toInt()}%",
+                            color = TextSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Slider(
+                        value = glassTint,
+                        onValueChange = setGlassTint,
+                        valueRange = GlassPreferences.MIN_TINT..GlassPreferences.MAX_TINT,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "Glass tint clear to tinted" }
+                            .testTag("profile_glass_slider")
+                    )
+                }
+            }
+        }
 
-                    item {
-                        GothicOutlinedListRow(
-                            title = "Account Challenges",
-                            subtitle = "${challenges.count { it.isClaimed }} / ${challenges.size} claimed · Earn bonus XP",
-                            leadingIcon = Icons.Default.EmojiEvents,
-                            leadingTint = TarnishedGold,
-                            onClick = { activeSheet = ProfileSheet.CHALLENGES },
-                            modifier = Modifier.testTag("profile_challenges_row")
-                        ) {
-                            if (claimableChallenges > 0) {
-                                StatusPill("$claimableChallenges Ready", TarnishedGold)
-                            } else {
-                                Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-
-                    item {
-                        GothicOutlinedListRow(
-                            title = "Milestones & Honors",
-                            subtitle = "$unlockedCount / ${achievements.size} unlocked",
-                            leadingIcon = Icons.Default.EmojiEvents,
-                            leadingTint = TarnishedGold,
-                            onClick = { activeSheet = ProfileSheet.MILESTONES },
-                            modifier = Modifier.testTag("profile_milestones_row")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    item {
-                        GothicOutlinedListRow(
-                            title = "Free Pack Alerts",
-                            subtitle = "Notify when the 4-hour free pack is ready",
-                            leadingIcon = if (notificationsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-                            leadingTint = if (notificationsEnabled) TarnishedGold else TextSecondary
-                        ) {
+        // Preferences grouped glass list
+        item(key = "profile_preferences_section") {
+            Column {
+                GlassSectionHeading(title = "Preferences")
+                GlassGroupedList(haze = haze, tint = glassTint) {
+                    GlassListRow(
+                        title = "Free pack alerts",
+                        subtitle = "Notify when 4-hour pack or trades arrive",
+                        showDividerAbove = false,
+                        showChevron = false,
+                        onClick = onToggleNotifications,
+                        trailingContent = {
                             Switch(
                                 checked = notificationsEnabled,
                                 onCheckedChange = { onToggleNotifications() },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = TextPrimary,
-                                    checkedTrackColor = BloodRed,
-                                    checkedBorderColor = BrightCrimson,
-                                    uncheckedThumbColor = TextSecondary,
-                                    uncheckedTrackColor = HexBackground,
-                                    uncheckedBorderColor = HexBorder
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Accent,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color.White.copy(alpha = 0.20f)
                                 ),
-                                modifier = Modifier.testTag("settings_notifications_switch")
+                                modifier = Modifier.testTag("profile_notifications_switch")
                             )
                         }
-                    }
+                    )
 
-                    item {
-                        GothicOutlinedListRow(
-                            title = "Ambience & SFX",
-                            subtitle = "Gothic audio and pack-rip effects",
-                            leadingIcon = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                            leadingTint = if (soundEnabled) TarnishedGold else TextSecondary
-                        ) {
+                    GlassListRow(
+                        title = "Ambience & SFX",
+                        subtitle = "Audio feedback in battles and packs",
+                        showDividerAbove = true,
+                        showChevron = false,
+                        onClick = { HexDeckAudioManager.toggleSound() },
+                        trailingContent = {
                             Switch(
                                 checked = soundEnabled,
-                                onCheckedChange = { HexDeckAudioManager.setSoundEnabled(it) },
+                                onCheckedChange = { HexDeckAudioManager.toggleSound() },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = TextPrimary,
-                                    checkedTrackColor = BloodRed,
-                                    checkedBorderColor = BrightCrimson,
-                                    uncheckedThumbColor = TextSecondary,
-                                    uncheckedTrackColor = HexBackground,
-                                    uncheckedBorderColor = HexBorder
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Accent,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color.White.copy(alpha = 0.20f)
                                 ),
-                                modifier = Modifier.testTag("settings_sound_switch")
+                                modifier = Modifier.testTag("profile_sound_switch")
                             )
                         }
-                    }
+                    )
 
-                    item {
-                        GothicOutlinedListRow(
-                            title = "How to Play Guide",
-                            subtitle = "Replay the HEXDECK onboarding",
-                            leadingIcon = Icons.AutoMirrored.Outlined.HelpOutline,
-                            leadingTint = TextSecondary,
-                            onClick = onOpenTutorial,
-                            modifier = Modifier.testTag("settings_replay_tutorial")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                        }
-                    }
+                    GlassListRow(
+                        title = "How to play guide",
+                        trailingText = "Replay",
+                        showDividerAbove = true,
+                        onClick = onOpenTutorial,
+                        modifier = Modifier.testTag("profile_tutorial_row")
+                    )
 
-                    // Bottom centered crimson-tinted Sign Out button (mirrors reference Profile footer)
-                    item {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val signOutShape = RoundedCornerShape(HexDeckTokens.ButtonCorner)
-                            Row(
-                                modifier = Modifier
-                                    .clip(signOutShape)
-                                    .background(BloodRed.copy(alpha = 0.22f))
-                                    .border(1.dp, BrightCrimson.copy(alpha = 0.55f), signOutShape)
-                                    .clickable { activeSheet = ProfileSheet.SIGN_OUT }
-                                    .padding(horizontal = 28.dp, vertical = 13.dp)
-                                    .testTag("settings_sign_out_row"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                                    contentDescription = null,
-                                    tint = BrightCrimson,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Sign Out",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        color = BrightCrimson,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                )
-                            }
-                        }
-                    }
+                    GlassListRow(
+                        title = "Sign out",
+                        trailingText = "",
+                        accentTextColor = Accent,
+                        showDividerAbove = true,
+                        onClick = { activeSheet = ProfileSheet.SIGN_OUT },
+                        modifier = Modifier.testTag("profile_sign_out_row")
+                    )
                 }
+            }
+        }
+    }
 
-                // Sibling Liquid Glass Bottom Sheets
-                when (activeSheet) {
-                    ProfileSheet.CHALLENGES -> {
-                        ChallengesBottomSheet(
-                            backdrop = profileBackdrop,
-                            challenges = challenges,
-                            onClaimChallenge = onClaimChallenge,
-                            onDismiss = { activeSheet = ProfileSheet.NONE }
+    when (activeSheet) {
+        ProfileSheet.NONE -> Unit
+
+        ProfileSheet.CHALLENGES -> ChallengesBottomSheet(
+            backdrop = legacyBackdrop,
+            challenges = challenges,
+            onClaimChallenge = onClaimChallenge,
+            onDismiss = { activeSheet = ProfileSheet.NONE }
+        )
+
+        ProfileSheet.ROADMAP -> ProgressionRoadmapSheet(
+            backdrop = legacyBackdrop,
+            snapshot = progression,
+            onDismiss = { activeSheet = ProfileSheet.NONE }
+        )
+
+        ProfileSheet.TRADE_HISTORY -> {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val catalogById = remember(catalog) { catalog.associateBy { it.id } }
+            ModalBottomSheet(
+                onDismissRequest = { activeSheet = ProfileSheet.NONE },
+                sheetState = sheetState,
+                shape = LiquidSheetDefaults.Shape,
+                containerColor = LiquidSheetDefaults.ContainerColor,
+                contentColor = Color.White,
+                dragHandle = { SheetDragPill() }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Past trades",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (tradeHistory.isEmpty()) {
+                        Text(
+                            text = "No completed trades yet. Trade duplicate cards with friends in Market.",
+                            color = TextSecondary,
+                            fontSize = 15.sp
                         )
-                    }
-
-                    ProfileSheet.ROADMAP -> {
-                        ProgressionRoadmapSheet(
-                            backdrop = profileBackdrop,
-                            snapshot = progressionSnapshot,
-                            onDismiss = { activeSheet = ProfileSheet.NONE }
-                        )
-                    }
-
-                    ProfileSheet.TRADE_HISTORY -> {
-                        LiquidGlassBottomSheet(
-                            backdrop = profileBackdrop,
-                            title = "Past Trades",
-                            subtitle = "Completed and cancelled friend exchanges",
-                            onDismiss = { activeSheet = ProfileSheet.NONE }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 360.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
                         ) {
-                            if (tradeHistory.isEmpty()) {
-                                Text(
-                                    text = "No trade activity yet. Add friends to begin exchanging cards.",
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                                )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    tradeHistory.take(6).forEach { entry ->
-                                        val wantedName = entry.wantedCardId?.let { catalogById[it]?.name ?: it }
-                                        val cardName = if (entry.isCardRequest) {
-                                            "Card Request"
-                                        } else {
-                                            catalogById[entry.offeredCardId]?.name ?: entry.offeredCardId
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
-                                                .background(HexBackground.copy(alpha = 0.78f))
-                                                .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.TileCorner))
-                                                .padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = cardName,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary)
-                                                )
-                                                Text(
-                                                    text = when {
-                                                        entry.isCardRequest -> "Asked for ${wantedName ?: "card"}"
-                                                        entry.wantedCoins != null -> "Requested ${formatCount(entry.wantedCoins)} Coins"
-                                                        wantedName != null -> "Swap for $wantedName"
-                                                        else -> "Friend trade"
-                                                    },
-                                                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                                                )
-                                            }
-                                            StatusPill(
-                                                label = entry.outcome,
-                                                color = if (entry.outcome == "COMPLETED") SuccessEmerald else TextMuted
-                                            )
-                                        }
-                                    }
+                            items(tradeHistory, key = { it.id }) { entry ->
+                                val offeredName = if (entry.isCardRequest) {
+                                    "Card Request"
+                                } else {
+                                    catalogById[entry.offeredCardId]?.name ?: entry.offeredCardId
                                 }
-                            }
-                            PrimaryActionButton(
-                                text = "OPEN TRADE BOARD",
-                                onClick = {
-                                    activeSheet = ProfileSheet.NONE
-                                    onOpenTradeTab()
-                                },
-                                containerColor = BloodRed,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    ProfileSheet.MILESTONES -> {
-                        LiquidGlassBottomSheet(
-                            backdrop = profileBackdrop,
-                            title = "Milestones",
-                            subtitle = "$unlockedCount of ${achievements.size} collector honors unlocked",
-                            onDismiss = { activeSheet = ProfileSheet.NONE }
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                achievements.forEach { ach ->
+                                val wantedName = entry.wantedCardId?.let { catalogById[it]?.name ?: it }
+                                    ?: entry.wantedCoins?.let { "${formatCount(it)} coins" }
+                                    ?: "Direct exchange"
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
-                                            .background(HexBackground.copy(alpha = 0.78f))
-                                            .border(
-                                                1.dp,
-                                                if (ach.unlocked) SuccessEmerald.copy(alpha = 0.45f) else HexBorder,
-                                                RoundedCornerShape(HexDeckTokens.TileCorner)
-                                            )
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(
-                                            imageVector = if (ach.unlocked) Icons.Default.CheckCircle else Icons.Default.EmojiEvents,
-                                            contentDescription = null,
-                                            tint = if (ach.unlocked) SuccessEmerald else TextMuted,
-                                            modifier = Modifier.size(20.dp)
+                                        Text(
+                                            text = "$offeredName ↔ $wantedName",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = ach.title,
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    color = if (ach.unlocked) TextPrimary else TextSecondary
-                                                )
-                                            )
-                                            Text(
-                                                text = ach.subtitle,
-                                                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                                            )
-                                        }
-                                        StatusPill(
-                                            label = if (ach.unlocked) "Unlocked" else "Locked",
-                                            color = if (ach.unlocked) SuccessEmerald else TextMuted
+                                        Text(
+                                            text = entry.outcome.lowercase().replaceFirstChar { it.uppercase() },
+                                            color = TextSecondary,
+                                            fontSize = 12.sp
                                         )
                                     }
                                 }
+                                HorizontalDivider(color = GlassDivider)
                             }
                         }
                     }
+                    GlassPrimaryButton(
+                        text = "Done",
+                        onClick = { activeSheet = ProfileSheet.NONE },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
 
-                    ProfileSheet.SIGN_OUT -> {
-                        LiquidGlassBottomSheet(
-                            backdrop = profileBackdrop,
-                            title = "Sign Out?",
-                            subtitle = player.email.ifBlank { player.username },
-                            onDismiss = { activeSheet = ProfileSheet.NONE }
-                        ) {
-                            Text(
-                                text = "You will need to sign back in to access your collection, trades, and multiplayer battles.",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                SecondaryActionButton(
-                                    text = "CANCEL",
-                                    onClick = { activeSheet = ProfileSheet.NONE },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                PrimaryActionButton(
-                                    text = "SIGN OUT",
-                                    onClick = {
-                                        activeSheet = ProfileSheet.NONE
-                                        onSignOut()
-                                    },
-                                    containerColor = StatusDanger,
-                                    modifier = Modifier.weight(1.2f)
-                                )
-                            }
-                        }
+        ProfileSheet.MILESTONES -> {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { activeSheet = ProfileSheet.NONE },
+                sheetState = sheetState,
+                shape = LiquidSheetDefaults.Shape,
+                containerColor = LiquidSheetDefaults.ContainerColor,
+                contentColor = Color.White,
+                dragHandle = { SheetDragPill() }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Milestones & honors",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        GlassListRow(
+                            title = "Collector rank",
+                            trailingText = progression.title,
+                            showChevron = false,
+                            showDividerAbove = false
+                        )
+                        GlassListRow(
+                            title = "Unique cards",
+                            trailingText = "$ownedUniqueCount / ${catalog.size}",
+                            showChevron = false,
+                            showDividerAbove = true
+                        )
+                        GlassListRow(
+                            title = "Battle record",
+                            trailingText = "${player.wins}W - ${player.losses}L",
+                            showChevron = false,
+                            showDividerAbove = true
+                        )
+                        GlassListRow(
+                            title = "Packs ripped",
+                            trailingText = formatCount(player.packsOpened),
+                            showChevron = false,
+                            showDividerAbove = true
+                        )
+                        GlassListRow(
+                            title = "Duplicates burned",
+                            trailingText = formatCount(player.cardsBurned),
+                            showChevron = false,
+                            showDividerAbove = true
+                        )
+                        GlassListRow(
+                            title = "Trades completed",
+                            trailingText = formatCount(player.tradesCompleted),
+                            showChevron = false,
+                            showDividerAbove = true
+                        )
                     }
+                    GlassPrimaryButton(
+                        text = "Done",
+                        onClick = { activeSheet = ProfileSheet.NONE },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
 
-                    ProfileSheet.NONE -> Unit
+        ProfileSheet.SIGN_OUT -> {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { activeSheet = ProfileSheet.NONE },
+                sheetState = sheetState,
+                shape = LiquidSheetDefaults.Shape,
+                containerColor = LiquidSheetDefaults.ContainerColor,
+                contentColor = Color.White,
+                dragHandle = { SheetDragPill() }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp)
+                        .padding(bottom = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Sign out?",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Your vault, coins, and level progress for ${player.username.ifBlank { "your account" }} stay safely synced in the cloud.",
+                        color = TextSecondary,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    GlassAccentButton(
+                        text = "Sign out",
+                        onClick = {
+                            activeSheet = ProfileSheet.NONE
+                            onSignOut()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("confirm_sign_out_button")
+                    )
+                    GlassPrimaryButton(
+                        text = "Cancel",
+                        onClick = { activeSheet = ProfileSheet.NONE },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
     }
 }
 
-private data class DerivedAchievement(
-    val title: String,
-    val subtitle: String,
-    val unlocked: Boolean
-)
-
 @Composable
-private fun StatTile(
-    label: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(HexDeckTokens.TileCorner)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(HexBackground)
-            .border(1.dp, HexBorder, shape)
-            .padding(vertical = 10.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(icon, contentDescription = null, tint = TarnishedGold, modifier = Modifier.size(16.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold
-            )
-        )
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary, fontSize = 9.sp)
-        )
-    }
-}
-
-@Composable
-private fun SubViewHeader(title: String, onBack: () -> Unit) {
-    Row(
+private fun SheetDragPill() {
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(HexCharcoal)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.testTag("profile_subview_back")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to profile", tint = TextPrimary)
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontFamily = PirataOneFontFamily,
-                color = TextPrimary
-            )
-        )
-    }
-    HorizontalDivider(color = HexBorder, thickness = 0.75.dp)
+            .padding(top = 12.dp, bottom = 8.dp)
+            .size(width = 40.dp, height = 5.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.4f))
+    )
 }

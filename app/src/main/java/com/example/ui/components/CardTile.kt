@@ -205,9 +205,11 @@ fun CardTile(
         ) {
             val artRes = card.artResId
             if (artRes != null) {
-                Image(
-                    painter = painterResource(id = artRes),
+                FastDrawableImage(
+                    resId = artRes,
                     contentDescription = if (isOwned) card.name else "${card.name} (Missing)",
+                    maxWidthPx = 420,
+                    preferRgb565 = true,
                     contentScale = ContentScale.Fit,
                     alpha = if (isOwned) 1f else 0.58f,
                     colorFilter = if (isOwned) null else unownedColorFilter,

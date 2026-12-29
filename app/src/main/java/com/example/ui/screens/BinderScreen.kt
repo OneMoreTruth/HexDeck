@@ -3,9 +3,9 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,30 +13,32 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,31 +64,24 @@ import com.example.model.PlayerProfile
 import com.example.model.Rarity
 import com.example.model.formatCount
 import com.example.ui.components.CardDetailView
-import com.example.ui.components.CardTile
-import com.example.ui.components.CollectionProgress
-import com.example.ui.components.EmptyCollectionState
-import com.example.ui.components.GothicSegmentedTabs
-import com.example.ui.components.HexDeckTokens
-import com.example.ui.components.LiquidGlassBottomSheet
-import com.example.ui.components.PrimaryActionButton
-import com.example.ui.components.SecondaryActionButton
-import com.example.ui.theme.AntiqueBorder
-import com.example.ui.theme.BloodRed
-import com.example.ui.theme.BrightCrimson
-import com.example.ui.theme.HexBackground
-import com.example.ui.theme.HexBorder
-import com.example.ui.theme.HexCharcoal
-import com.example.ui.theme.HexSurface
-import com.example.ui.theme.HexSurfaceHigh
-import com.example.ui.theme.PirataOneFontFamily
-import com.example.ui.theme.ShardViolet
-import com.example.ui.theme.TarnishedGold
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
+import com.example.ui.components.GlassAccentButton
+import com.example.ui.components.GlassCapsuleButton
+import com.example.ui.components.GlassCardTile
+import com.example.ui.components.GlassGroupedList
+import com.example.ui.components.GlassHeader
+import com.example.ui.components.GlassListRow
+import com.example.ui.components.GlassPanel
+import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.LiquidSheetDefaults
+import com.example.ui.components.LocalGlassTint
+import com.example.ui.components.LocalHazeState
+import com.example.ui.components.Segmented
+import com.example.ui.theme.Accent
+import com.example.ui.theme.GlassDivider
+import com.example.ui.theme.RingCollectionColor
 import com.example.ui.theme.TextSecondary
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BinderScreen(
     player: PlayerProfile,
@@ -100,62 +99,68 @@ fun BinderScreen(
     onToggleWishlist: (String) -> Unit = {},
     onOpenFriendBinder: (FriendProfile) -> Unit = {},
     onRequestTrade: (String) -> Unit = {},
-    contentBottomPadding: Dp = 0.dp,
+    onProfileClick: () -> Unit = {},
+    profileBadgeCount: Int = 0,
+    contentBottomPadding: Dp = 120.dp,
     modifier: Modifier = Modifier
 ) {
-    var searchQuery by remember { mutableStateOf("") }
+    val haze = LocalHazeState.current
+    val tint = LocalGlassTint.current
+
     var sortOption by remember { mutableStateOf(BinderSortOption.NUMBER) }
     var recentOnly by remember { mutableStateOf(false) }
     var wishlistOnly by remember { mutableStateOf(false) }
     var inspectedCardId by remember { mutableStateOf<String?>(null) }
     var showBulkBurnSheet by remember { mutableStateOf(false) }
 
-    val vaultBackdrop = rememberLayerBackdrop()
     val activeFriends = remember(friends) { friends.filter { it.status == "ACTIVE" } }
-
     val ownedUniqueCount = remember(collection, catalog) {
         catalog.count { (collection[it.id] ?: 0) > 0 }
     }
-    val missingCount = (catalog.size - ownedUniqueCount).coerceAtLeast(0)
     val rarityCounts = remember(collection, catalog) {
         Rarity.entries.associateWith { r ->
-            catalog.count { it.rarity == r && (collection[it.id] ?: 0) > 0 }
+            val inRarity = catalog.filter { it.rarity == r }
+            val ownedInRarity = inRarity.count { (collection[it.id] ?: 0) > 0 }
+            ownedInRarity to inRarity.size
         }
     }
-    val duplicateCards = remember(catalog, collection) {
+    val duplicateCards = remember(collection, catalog) {
         catalog.filter { (collection[it.id] ?: 0) > 1 }
     }
     val totalDuplicateCopies = remember(duplicateCards, collection) {
         duplicateCards.sumOf { ((collection[it.id] ?: 0) - 1).coerceAtLeast(0) }
     }
-    val totalDuplicateShardValue = remember(duplicateCards, collection) {
+    val totalDuplicateShards = remember(duplicateCards, collection) {
         duplicateCards.sumOf { card ->
-            val dups = ((collection[card.id] ?: 0) - 1).coerceAtLeast(0)
-            dups * card.rarity.burnValue
+            val extras = ((collection[card.id] ?: 0) - 1).coerceAtLeast(0)
+            extras * card.rarity.burnValue
         }
     }
-    val recentSet = remember(recentPullCardIds) { recentPullCardIds.toSet() }
 
-    val filteredCards = remember(catalog, collection, wishlist, ownershipFilter, rarityFilter, searchQuery, sortOption, recentOnly, wishlistOnly, recentSet) {
-        val q = searchQuery.trim().lowercase()
+    val filteredCards = remember(
+        catalog,
+        collection,
+        wishlist,
+        recentPullCardIds,
+        ownershipFilter,
+        rarityFilter,
+        sortOption,
+        recentOnly,
+        wishlistOnly
+    ) {
         val base = catalog.filter { card ->
             val owned = (collection[card.id] ?: 0) > 0
-            val matchesOwnership = when (ownershipFilter) {
+            val ownershipOk = when (ownershipFilter) {
                 BinderOwnershipFilter.ALL -> true
                 BinderOwnershipFilter.OWNED -> owned
                 BinderOwnershipFilter.MISSING -> !owned
             }
-            val matchesRarity = rarityFilter == null || card.rarity == rarityFilter
-            val matchesRecent = !recentOnly || card.id in recentSet
-            val matchesWishlist = !wishlistOnly || card.id in wishlist
-            val formattedNumber = if (card.cardNumber > 0) "#${card.cardNumber.toString().padStart(3, '0')}" else ""
-            val matchesSearch = q.isEmpty() ||
-                card.name.lowercase().contains(q) ||
-                card.category.displayName.lowercase().contains(q) ||
-                card.rarity.displayName.lowercase().contains(q) ||
-                (card.cardNumber > 0 && (card.cardNumber.toString().contains(q) || formattedNumber.contains(q)))
-            matchesOwnership && matchesRarity && matchesRecent && matchesWishlist && matchesSearch
+            val rarityOk = rarityFilter == null || card.rarity == rarityFilter
+            val recentOk = !recentOnly || card.id in recentPullCardIds
+            val wishlistOk = !wishlistOnly || card.id in wishlist
+            ownershipOk && rarityOk && recentOk && wishlistOk
         }
+
         when (sortOption) {
             BinderSortOption.NUMBER -> base.sortedWith(
                 compareBy<HorrorCard> { if (it.cardNumber > 0) it.cardNumber else Int.MAX_VALUE }
@@ -163,579 +168,417 @@ fun BinderScreen(
             )
             BinderSortOption.RARITY -> base.sortedWith(
                 compareByDescending<HorrorCard> { it.rarity.rank }
-                    .thenBy { if (it.cardNumber > 0) it.cardNumber else Int.MAX_VALUE }
-                    .thenBy { it.name }
+                    .thenByDescending { it.totalPower }
             )
-            BinderSortOption.POWER -> base.sortedByDescending { it.totalPower }
-            BinderSortOption.NAME -> base.sortedBy { it.name }
+            BinderSortOption.POWER -> base.sortedWith(
+                compareByDescending<HorrorCard> { it.totalPower }
+                    .thenByDescending { it.rarity.rank }
+            )
+            BinderSortOption.NAME -> base.sortedBy { it.name.lowercase() }
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(vaultBackdrop)
-                .testTag("binder_screen")
-        ) {
-            // Vault Header, Segmented Filter Tabs, Rarity Chips & Search
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(HexCharcoal)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Card Vault",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = PirataOneFontFamily,
-                            color = TextPrimary,
-                            fontSize = 26.sp
-                        )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(HexDeckTokens.ButtonCorner))
-                            .background(HexBackground)
-                            .border(0.8.dp, ShardViolet.copy(alpha = 0.45f), RoundedCornerShape(HexDeckTokens.ButtonCorner))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "${formatCount(player.shards)} Shards",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = ShardViolet,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
+    val ownershipLabels = remember { BinderOwnershipFilter.entries.map { it.label } }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("vault_screen"),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 0.dp,
+            bottom = contentBottomPadding
+        ),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "vault_header") {
+            GlassHeader(
+                title = "Vault",
+                coins = player.coins,
+                shards = player.shards,
+                username = player.username,
+                profileBadgeCount = profileBadgeCount,
+                onProfileClick = onProfileClick
+            )
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }, key = "vault_controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Segmented All / Owned / Missing
+                Segmented(
+                    options = ownershipLabels,
+                    selected = ownershipFilter.label,
+                    haze = haze,
+                    tint = tint,
+                    onSelect = { label ->
+                        BinderOwnershipFilter.entries
+                            .firstOrNull { it.label == label }
+                            ?.let(onSetOwnershipFilter)
                     }
-                }
-
-                CollectionProgress(ownedUnique = ownedUniqueCount, totalCatalog = catalog.size)
-
-                // Segmented Ownership Tabs (All / Owned / Missing)
-                GothicSegmentedTabs(
-                    options = BinderOwnershipFilter.entries,
-                    selected = ownershipFilter,
-                    labelFor = { filter ->
-                        when (filter) {
-                            BinderOwnershipFilter.ALL -> "All (${catalog.size})"
-                            BinderOwnershipFilter.OWNED -> "Owned ($ownedUniqueCount)"
-                            BinderOwnershipFilter.MISSING -> "Missing ($missingCount)"
-                        }
-                    },
-                    onSelect = { filter ->
-                        recentOnly = false
-                        wishlistOnly = false
-                        onSetOwnershipFilter(filter)
-                    },
-                    testTagPrefix = "binder_filter"
                 )
 
-                // Compact rarity filter counters (6dp corners)
+                // Rarity chips with owned/total counts
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Rarity.entries.forEach { rarity ->
-                        val count = rarityCounts[rarity] ?: 0
-                        val total = catalog.count { it.rarity == rarity }
-                        val isSelected = rarityFilter == rarity
-                        val chipShape = RoundedCornerShape(HexDeckTokens.ButtonCorner)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(chipShape)
-                                .background(if (isSelected) rarity.color.copy(alpha = 0.22f) else HexBackground)
-                                .border(
-                                    width = if (isSelected) 1.2.dp else 0.8.dp,
-                                    color = if (isSelected) rarity.color else AntiqueBorder.copy(alpha = 0.5f),
-                                    shape = chipShape
-                                )
-                                .clickable { onSetRarityFilter(rarity) }
-                                .padding(vertical = 6.dp, horizontal = 2.dp)
-                                .testTag("binder_rarity_stat_${rarity.key}"),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = rarity.shortCode,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = rarity.color,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            Text(
-                                text = "$count/$total",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = TextPrimary,
-                                    fontSize = 8.5.sp
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // Gothic Search Field (10dp corners)
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            "Search cards, missing, # or type…",
-                            style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(HexDeckTokens.TileCorner),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrightCrimson,
-                        unfocusedBorderColor = HexBorder,
-                        focusedContainerColor = HexBackground,
-                        unfocusedContainerColor = HexBackground,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = BrightCrimson
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("binder_search_input")
-                )
-
-                // Wishlist + Recent + Sort compact chips (6dp corners)
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item {
-                        FilterChip(
-                            selected = wishlistOnly,
-                            onClick = { wishlistOnly = !wishlistOnly },
-                            shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Favorite,
-                                    contentDescription = null,
-                                    tint = if (wishlistOnly) TextPrimary else BrightCrimson,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                    GlassCapsuleButton(
+                        text = "All $ownedUniqueCount/${catalog.size}",
+                        selected = rarityFilter == null,
+                        onClick = { onSetRarityFilter(null) },
+                        modifier = Modifier.testTag("vault_rarity_all")
+                    )
+                    Rarity.entries.forEach { rarity ->
+                        val (owned, total) = rarityCounts[rarity] ?: (0 to 0)
+                        val isSelected = rarityFilter == rarity
+                        GlassCapsuleButton(
+                            text = "${rarity.shortCode} $owned/$total",
+                            selected = isSelected,
+                            accentColor = rarity.color,
+                            onClick = {
+                                onSetRarityFilter(if (isSelected) null else rarity)
                             },
-                            label = {
-                                Text(
-                                    if (wishlist.isNotEmpty()) "Wishlist (${wishlist.size})" else "Wishlist",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = HexBackground,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = BloodRed,
-                                selectedLabelColor = TextPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = wishlistOnly,
-                                borderColor = HexBorder,
-                                selectedBorderColor = BrightCrimson
-                            ),
-                            modifier = Modifier.testTag("binder_filter_wishlist")
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = recentOnly,
-                            onClick = { recentOnly = !recentOnly },
-                            shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
-                            label = { Text("Recent", style = MaterialTheme.typography.labelMedium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = HexBackground,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = BloodRed,
-                                selectedLabelColor = TextPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = recentOnly,
-                                borderColor = HexBorder,
-                                selectedBorderColor = BrightCrimson
-                            ),
-                            modifier = Modifier.testTag("binder_filter_recent")
-                        )
-                    }
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .height(20.dp)
-                                .width(1.dp)
-                                .background(HexBorder)
-                        )
-                    }
-                    items(BinderSortOption.entries) { option ->
-                        val selected = sortOption == option
-                        FilterChip(
-                            selected = selected,
-                            onClick = { sortOption = option },
-                            shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
-                            label = { Text("Sort: ${option.label}", style = MaterialTheme.typography.labelMedium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = HexBackground,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = HexSurfaceHigh,
-                                selectedLabelColor = TarnishedGold
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = HexBorder,
-                                selectedBorderColor = TarnishedGold.copy(alpha = 0.65f)
-                            ),
-                            modifier = Modifier.testTag("binder_sort_${option.name.lowercase()}")
+                            modifier = Modifier.testTag("vault_rarity_${rarity.key}")
                         )
                     }
                 }
 
-                // Quick-Open Friends' Binders Strip (when user has accepted friends)
+                // Utility strip: Sort, Wishlist, Recent, Bulk Burn
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassCapsuleButton(
+                        text = "Sort: ${sortOption.label}",
+                        leadingIcon = Icons.Outlined.SwapVert,
+                        onClick = {
+                            val all = BinderSortOption.entries
+                            val nextIdx = (all.indexOf(sortOption) + 1) % all.size
+                            sortOption = all[nextIdx]
+                        },
+                        modifier = Modifier.testTag("vault_sort_button")
+                    )
+                    GlassCapsuleButton(
+                        text = "Wishlist (${wishlist.size})",
+                        selected = wishlistOnly,
+                        accentColor = RingCollectionColor,
+                        leadingIcon = Icons.Filled.Bookmark,
+                        onClick = { wishlistOnly = !wishlistOnly },
+                        modifier = Modifier.testTag("vault_wishlist_filter")
+                    )
+                    if (recentPullCardIds.isNotEmpty()) {
+                        GlassCapsuleButton(
+                            text = "Recent",
+                            selected = recentOnly,
+                            accentColor = Accent,
+                            leadingIcon = Icons.Outlined.AutoAwesome,
+                            onClick = { recentOnly = !recentOnly },
+                            modifier = Modifier.testTag("vault_recent_filter")
+                        )
+                    }
+                    if (totalDuplicateCopies > 0) {
+                        GlassCapsuleButton(
+                            text = "Burn $totalDuplicateCopies dup${if (totalDuplicateCopies > 1) "s" else ""}",
+                            accentColor = Accent,
+                            leadingIcon = Icons.Filled.LocalFireDepartment,
+                            onClick = { showBulkBurnSheet = true },
+                            modifier = Modifier.testTag("vault_bulk_burn_button")
+                        )
+                    }
+                }
+
+                // Friends' Vaults horizontal chip strip
                 if (activeFriends.isNotEmpty()) {
-                    LazyRow(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        item {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.People,
-                                    contentDescription = null,
-                                    tint = TarnishedGold,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "FRIENDS:",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = TarnishedGold,
-                                        fontSize = 9.5.sp,
-                                        letterSpacing = 0.8.sp
-                                    )
-                                )
-                            }
-                        }
-                        items(activeFriends, key = { it.id }) { friend ->
-                            FilterChip(
-                                selected = false,
+                        activeFriends.forEach { friend ->
+                            GlassCapsuleButton(
+                                text = "${friend.name}'s vault",
+                                leadingIcon = Icons.Outlined.People,
                                 onClick = { onOpenFriendBinder(friend) },
-                                shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
-                                label = {
-                                    Text(
-                                        text = "${friend.name}'s Vault",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = HexSurfaceHigh,
-                                    labelColor = TextPrimary
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = false,
-                                    borderColor = TarnishedGold.copy(alpha = 0.45f),
-                                    selectedBorderColor = TarnishedGold
-                                ),
-                                modifier = Modifier.testTag("binder_open_friend_${friend.id}")
+                                modifier = Modifier.testTag("vault_friend_${friend.id}")
                             )
                         }
                     }
                 }
-            }
-            HorizontalDivider(color = HexBorder, thickness = 0.75.dp)
 
-            // Bulk Burn Banner (only when duplicates exist)
-            if (totalDuplicateCopies > 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(HexSurfaceHigh.copy(alpha = 0.65f))
-                        .clickable { showBulkBurnSheet = true }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag("binder_bulk_burn_banner"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = BrightCrimson, modifier = Modifier.size(18.dp))
-                        Column {
-                            Text(
-                                text = "$totalDuplicateCopies duplicate${if (totalDuplicateCopies == 1) "" else "s"} ready to burn",
-                                style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary, fontSize = 12.sp)
-                            )
-                            Text(
-                                text = "Worth +${formatCount(totalDuplicateShardValue)} Soul Shards · 1 copy always kept",
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 10.5.sp)
-                            )
-                        }
-                    }
-                    PrimaryActionButton(
-                        text = "BULK BURN",
-                        onClick = { showBulkBurnSheet = true },
-                        containerColor = BloodRed,
-                        height = 48.dp,
-                        modifier = Modifier.testTag("binder_bulk_burn_button")
-                    )
-                }
-                HorizontalDivider(color = HexBorder, thickness = 0.75.dp)
-            }
-
-            // Responsive 2/3-Column Card Grid
-            if (filteredCards.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            start = 20.dp,
-                            end = 20.dp,
-                            top = 20.dp,
-                            bottom = 20.dp + contentBottomPadding
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyCollectionState(
-                        title = "No cards match your filters",
-                        subtitle = "Try clearing your search or switching rarity and ownership filters.",
-                        actionLabel = "RESET FILTERS",
-                        onAction = {
-                            searchQuery = ""
-                            recentOnly = false
-                            wishlistOnly = false
-                            onSetOwnershipFilter(BinderOwnershipFilter.ALL)
-                            if (rarityFilter != null) onSetRarityFilter(null)
-                        }
-                    )
-                }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val columnCount = if (maxWidth >= 520.dp) 3 else 2
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columnCount),
-                        contentPadding = PaddingValues(
-                            start = 14.dp,
-                            end = 14.dp,
-                            top = 14.dp,
-                            bottom = 14.dp + contentBottomPadding
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("binder_card_grid")
-                    ) {
-                        items(filteredCards, key = { it.id }) { card ->
-                            val qty = collection[card.id] ?: 0
-                            CardTile(
-                                card = card,
-                                cardIndex = card.cardNumber.takeIf { it > 0 },
-                                isOwned = qty > 0,
-                                ownedCount = qty,
-                                isNew = card.id in recentSet && qty == 1,
-                                isWishlisted = card.id in wishlist,
-                                onClick = { inspectedCardId = card.id },
-                                modifier = Modifier.testTag("binder_card_${card.id}")
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "${filteredCards.size} of ${catalog.size} cards",
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
+                )
             }
         }
 
-        // Liquid Glass Bottom Sheet for Bulk Burn Duplicates (sibling of vaultBackdrop)
-        if (showBulkBurnSheet) {
-            BulkBurnLiquidGlassSheet(
-                backdrop = vaultBackdrop,
-                duplicateCards = duplicateCards,
-                collection = collection,
-                onDismiss = { showBulkBurnSheet = false },
-                onConfirmBurn = { selectedIds ->
-                    showBulkBurnSheet = false
-                    onBulkBurnDuplicates(selectedIds)
+        if (filteredCards.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "vault_empty") {
+                GlassPanel(
+                    modifier = Modifier.padding(top = 8.dp),
+                    contentPadding = PaddingValues(24.dp)
+                ) {
+                    Text(
+                        text = "No cards match these filters",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Reset a rarity, wishlist, or ownership filter to see more cards.",
+                        color = TextSecondary,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GlassPrimaryButton(
+                            text = "Reset filters",
+                            onClick = {
+                                onSetOwnershipFilter(BinderOwnershipFilter.ALL)
+                                onSetRarityFilter(null)
+                                recentOnly = false
+                                wishlistOnly = false
+                            }
+                        )
+                    }
                 }
-            )
+            }
+        } else {
+            items(
+                items = filteredCards,
+                key = { it.id },
+                contentType = { "card_tile" }
+            ) { card ->
+                val qty = collection[card.id] ?: 0
+                GlassCardTile(
+                    card = card,
+                    isOwned = qty > 0,
+                    ownedCount = qty,
+                    isWishlisted = card.id in wishlist,
+                    isNew = card.id in recentPullCardIds && qty == 1,
+                    onClick = { inspectedCardId = card.id }
+                )
+            }
         }
     }
 
-    // Full-screen Card Detail Showcase
-    inspectedCardId?.let { cardId ->
-        val card = catalog.firstOrNull { it.id == cardId }
-        if (card != null) {
-            val qty = collection[card.id] ?: 0
-            CardDetailView(
-                card = card,
-                cardIndex = card.cardNumber.takeIf { it > 0 },
-                ownedQty = qty,
-                isWishlisted = card.id in wishlist,
-                onToggleWishlist = { onToggleWishlist(card.id) },
-                onDismiss = { inspectedCardId = null },
-                onBurnOne = if (qty > 1) {
-                    { onSacrificeDuplicate(card.id) }
-                } else null,
-                onBurnAllDuplicates = if (qty > 2) {
-                    {
-                        onBulkBurnDuplicates(setOf(card.id))
-                        inspectedCardId = null
-                    }
-                } else null,
-                onRequestTrade = if (qty == 0) {
-                    {
-                        inspectedCardId = null
-                        onRequestTrade(card.id)
-                    }
-                } else null
-            )
-        }
+    // Card Detail Modal Bottom Sheet
+    val inspectedCard = remember(inspectedCardId, catalog) {
+        inspectedCardId?.let { id -> catalog.firstOrNull { it.id == id } }
+    }
+    if (inspectedCard != null) {
+        val qty = collection[inspectedCard.id] ?: 0
+        CardDetailView(
+            card = inspectedCard,
+            cardIndex = inspectedCard.cardNumber.takeIf { it > 0 },
+            ownedQty = qty,
+            isWishlisted = inspectedCard.id in wishlist,
+            onToggleWishlist = { onToggleWishlist(inspectedCard.id) },
+            onDismiss = { inspectedCardId = null },
+            onBurnOne = if (qty > 1) {
+                { onSacrificeDuplicate(inspectedCard.id) }
+            } else null,
+            onBurnAllDuplicates = if (qty > 2) {
+                {
+                    onBulkBurnDuplicates(setOf(inspectedCard.id))
+                    inspectedCardId = null
+                }
+            } else null,
+            onRequestTrade = if (qty == 0) {
+                {
+                    inspectedCardId = null
+                    onRequestTrade(inspectedCard.id)
+                }
+            } else null
+        )
+    }
+
+    // Bulk Burn Duplicates Modal Bottom Sheet (Liquid Glass 36dp top corners)
+    if (showBulkBurnSheet && duplicateCards.isNotEmpty()) {
+        BulkBurnGlassSheet(
+            duplicateCards = duplicateCards,
+            collection = collection,
+            totalDuplicateShards = totalDuplicateShards,
+            onConfirmBurn = { selectedIds ->
+                onBulkBurnDuplicates(selectedIds)
+                showBulkBurnSheet = false
+            },
+            onDismiss = { showBulkBurnSheet = false }
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BulkBurnLiquidGlassSheet(
-    backdrop: com.kyant.backdrop.Backdrop,
+private fun BulkBurnGlassSheet(
     duplicateCards: List<HorrorCard>,
     collection: Map<String, Int>,
-    onDismiss: () -> Unit,
-    onConfirmBurn: (Set<String>) -> Unit
+    totalDuplicateShards: Int,
+    onConfirmBurn: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
 ) {
-    var selectedRarities by remember {
-        mutableStateOf(setOf(Rarity.COMMON, Rarity.UNCOMMON))
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedIds by remember(duplicateCards) {
+        mutableStateOf(duplicateCards.map { it.id }.toSet())
     }
-
-    val matchingCards = remember(duplicateCards, selectedRarities) {
-        duplicateCards.filter { it.rarity in selectedRarities }
-    }
-    val copiesToBurn = remember(matchingCards, collection) {
-        matchingCards.sumOf { ((collection[it.id] ?: 0) - 1).coerceAtLeast(0) }
-    }
-    val shardsToEarn = remember(matchingCards, collection) {
-        matchingCards.sumOf { card ->
-            val dups = ((collection[card.id] ?: 0) - 1).coerceAtLeast(0)
-            dups * card.rarity.burnValue
-        }
-    }
-
-    LiquidGlassBottomSheet(
-        backdrop = backdrop,
-        title = "Bulk Burn Duplicates",
-        subtitle = "One copy of every card always stays safe in your Vault.",
-        onDismiss = onDismiss
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryActionButton(
-                text = "SAFE (C–U)",
-                onClick = { selectedRarities = setOf(Rarity.COMMON, Rarity.UNCOMMON) },
-                borderColor = TarnishedGold.copy(alpha = 0.55f),
-                height = 48.dp,
-                modifier = Modifier.weight(1f)
-            )
-            SecondaryActionButton(
-                text = "ALL RARITIES",
-                onClick = { selectedRarities = Rarity.entries.toSet() },
-                borderColor = HexBorder,
-                height = 48.dp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(Rarity.entries) { rarity ->
-                val active = rarity in selectedRarities
-                FilterChip(
-                    selected = active,
-                    onClick = {
-                        selectedRarities = if (active) selectedRarities - rarity else selectedRarities + rarity
-                    },
-                    shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
-                    label = { Text(rarity.shortCode, style = MaterialTheme.typography.labelSmall) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = HexBackground,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = rarity.color.copy(alpha = 0.28f),
-                        selectedLabelColor = TextPrimary
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = active,
-                        borderColor = HexBorder,
-                        selectedBorderColor = rarity.color
-                    )
-                )
+    val selectedSummary = remember(selectedIds, duplicateCards, collection) {
+        var copies = 0
+        var shards = 0
+        duplicateCards.forEach { card ->
+            if (card.id in selectedIds) {
+                val extras = ((collection[card.id] ?: 0) - 1).coerceAtLeast(0)
+                copies += extras
+                shards += extras * card.rarity.burnValue
             }
         }
+        copies to shards
+    }
 
-        Row(
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = LiquidSheetDefaults.Shape,
+        containerColor = LiquidSheetDefaults.ContainerColor,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .size(width = 40.dp, height = 5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.4f))
+            )
+        }
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
-                .background(HexBackground)
-                .border(1.dp, AntiqueBorder.copy(alpha = 0.55f), RoundedCornerShape(HexDeckTokens.TileCorner))
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column {
-                Text(
-                    text = "$copiesToBurn cop${if (copiesToBurn == 1) "y" else "ies"}",
-                    style = MaterialTheme.typography.titleMedium.copy(color = TextPrimary)
-                )
-                Text(
-                    text = "selected to burn",
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "+${formatCount(shardsToEarn)} Shards",
-                    style = MaterialTheme.typography.titleMedium.copy(color = ShardViolet, fontWeight = FontWeight.Bold)
-                )
-                Text(
-                    text = "for pack purchases",
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SecondaryActionButton(
-                text = "CANCEL",
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
+            Text(
+                text = "Burn duplicates",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
             )
-            PrimaryActionButton(
-                text = if (copiesToBurn > 0) "BURN $copiesToBurn" else "NONE",
-                enabled = copiesToBurn > 0,
-                onClick = { onConfirmBurn(matchingCards.map { it.id }.toSet()) },
-                containerColor = BloodRed,
+            Text(
+                text = "Keeps 1 copy of each card and converts extras into Soul Shards (up to ${formatCount(totalDuplicateShards)} shards).",
+                color = TextSecondary,
+                fontSize = 14.sp
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassCapsuleButton(
+                    text = "Select all",
+                    selected = selectedIds.size == duplicateCards.size,
+                    onClick = { selectedIds = duplicateCards.map { it.id }.toSet() }
+                )
+                GlassCapsuleButton(
+                    text = "Clear",
+                    selected = selectedIds.isEmpty(),
+                    onClick = { selectedIds = emptySet() }
+                )
+            }
+
+            LazyColumn(
                 modifier = Modifier
-                    .weight(1.3f)
-                    .testTag("bulk_burn_confirm_button")
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                items(duplicateCards, key = { it.id }) { card ->
+                    val extras = ((collection[card.id] ?: 0) - 1).coerceAtLeast(0)
+                    val shardGain = extras * card.rarity.burnValue
+                    val checked = card.id in selectedIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 54.dp)
+                            .clickable(role = Role.Checkbox) {
+                                selectedIds = if (checked) selectedIds - card.id else selectedIds + card.id
+                            }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = card.name,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${card.rarity.displayName} • Burn $extras extra (+${formatCount(shardGain)} shards)",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (checked) Accent else Color.White.copy(alpha = 0.12f))
+                                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (checked) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "Selected",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = GlassDivider)
+                }
+            }
+
+            GlassAccentButton(
+                text = if (selectedSummary.first > 0) {
+                    "Burn ${selectedSummary.first} for +${formatCount(selectedSummary.second)} shards"
+                } else {
+                    "Select cards to burn"
+                },
+                enabled = selectedSummary.first > 0,
+                onClick = { onConfirmBurn(selectedIds) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("confirm_bulk_burn_button")
+            )
+            GlassPrimaryButton(
+                text = "Done",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

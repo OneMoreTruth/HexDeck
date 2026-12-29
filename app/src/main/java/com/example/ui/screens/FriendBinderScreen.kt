@@ -2,11 +2,10 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,28 +20,26 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,52 +47,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.FriendBinderState
 import com.example.model.HorrorCard
 import com.example.model.Rarity
-import com.example.ui.components.CardTile
-import com.example.ui.components.CollectionProgress
-import com.example.ui.components.EmptyCollectionState
-import com.example.ui.components.GothicSegmentedTabs
-import com.example.ui.components.HexDeckTokens
-import com.example.ui.components.HorrorCardView
-import com.example.ui.components.LiquidGlassBottomSheet
-import com.example.ui.components.LiquidGlassFloatingIconButton
-import com.example.ui.components.LocalLiquidGlassSheetHost
-import com.example.ui.components.PrimaryActionButton
-import com.example.ui.components.SecondaryActionButton
-import com.example.ui.theme.AntiqueBorder
-import com.example.ui.theme.BloodRed
-import com.example.ui.theme.BrightCrimson
-import com.example.ui.theme.BurgundyContainer
-import com.example.ui.theme.HexBackground
-import com.example.ui.theme.HexBorder
-import com.example.ui.theme.HexCharcoal
-import com.example.ui.theme.HexSurface
-import com.example.ui.theme.HexSurfaceHigh
-import com.example.ui.theme.PirataOneFontFamily
-import com.example.ui.theme.SuccessEmerald
-import com.example.ui.theme.TarnishedGold
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
+import com.example.ui.components.BackdropResource
+import com.example.ui.components.GlassAccentButton
+import com.example.ui.components.GlassCapsuleButton
+import com.example.ui.components.GlassCardTile
+import com.example.ui.components.GlassPanel
+import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.LiquidSheetDefaults
+import com.example.ui.components.LocalBackdropOverride
+import com.example.ui.components.LocalGlassTint
+import com.example.ui.components.LocalHazeState
+import com.example.ui.components.LocalReduceMotion
+import com.example.ui.components.Segmented
+import com.example.ui.components.TiltArtResource
+import com.example.ui.components.glass
+import com.example.ui.theme.Accent
+import com.example.ui.theme.GlassCanvas
+import com.example.ui.theme.RingCollectionColor
 import com.example.ui.theme.TextSecondary
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.chrisbanes.haze.HazeState
 
-private enum class FriendBinderTab {
-    OWNED,
-    WISHLIST,
-    YOU_NEED,
-    SPARES
+private enum class FriendBinderTab(val label: String) {
+    OWNED("Owned"),
+    WISHLIST("Wishlist"),
+    YOU_NEED("You need"),
+    SPARES("Spares")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendBinderScreen(
     state: FriendBinderState,
@@ -112,641 +103,217 @@ fun FriendBinderScreen(
 
     var selectedTab by remember(state.friend.id) { mutableStateOf(FriendBinderTab.OWNED) }
     var rarityFilter by remember(state.friend.id) { mutableStateOf<Rarity?>(null) }
-    var searchQuery by remember(state.friend.id) { mutableStateOf("") }
     var inspectedCardId by remember(state.friend.id) { mutableStateOf<String?>(null) }
 
-    val friendBackdrop = rememberLayerBackdrop()
     val friend = state.friend
     val friendCollection = state.collection
     val friendWishlist = state.wishlist
+    val tint = LocalGlassTint.current
+    val reduceMotion = LocalReduceMotion.current
+    val localHaze = remember { HazeState() }
 
-    val friendOwnedCards = remember(catalog, friendCollection) {
-        catalog.filter { (friendCollection[it.id] ?: 0) > 0 }
+    val inspectedCard = remember(inspectedCardId, catalog) {
+        inspectedCardId?.let { id -> catalog.firstOrNull { it.id == id } }
     }
-    val friendWishlistCards = remember(catalog, friendWishlist) {
-        catalog.filter { it.id in friendWishlist }
-    }
-    val cardsYouNeed = remember(friendOwnedCards, myCollection, myWishlist, friendCollection) {
-        friendOwnedCards
-            .filter { (myCollection[it.id] ?: 0) == 0 }
-            .sortedWith(
-                compareByDescending<HorrorCard> { it.id in myWishlist }
-                    .thenByDescending { (friendCollection[it.id] ?: 0) > 1 }
-                    .thenByDescending { it.rarity.rank }
-                    .thenBy { if (it.cardNumber > 0) it.cardNumber else Int.MAX_VALUE }
-            )
-    }
-    val friendSpareCards = remember(friendOwnedCards, friendCollection, myCollection, myWishlist) {
-        friendOwnedCards
-            .filter { (friendCollection[it.id] ?: 0) > 1 }
-            .sortedWith(
-                compareByDescending<HorrorCard> { it.id in myWishlist }
-                    .thenByDescending { (myCollection[it.id] ?: 0) == 0 }
-                    .thenByDescending { it.rarity.rank }
-                    .thenBy { if (it.cardNumber > 0) it.cardNumber else Int.MAX_VALUE }
-            )
-    }
+    val backdropRes = inspectedCard?.artResId ?: R.drawable.card_count_dracula
 
-    // Mutual trade helpers
-    val myDuplicatesFriendWants = remember(friendWishlistCards, myCollection) {
-        friendWishlistCards.filter { (myCollection[it.id] ?: 0) > 1 }
-    }
-    val friendSparesYouNeed = remember(cardsYouNeed, friendCollection) {
-        cardsYouNeed.filter { (friendCollection[it.id] ?: 0) > 1 }
-    }
-    val friendHasOnMyWishlist = remember(friendOwnedCards, myWishlist) {
-        friendOwnedCards.count { it.id in myWishlist }
-    }
-
-    val displayedCards = remember(
-        selectedTab,
-        friendOwnedCards,
-        friendWishlistCards,
-        cardsYouNeed,
-        friendSpareCards,
-        rarityFilter,
-        searchQuery,
-        myCollection
-    ) {
-        val q = searchQuery.trim().lowercase()
+    val cardsForTab = remember(catalog, friendCollection, friendWishlist, myCollection, selectedTab, rarityFilter) {
         val base = when (selectedTab) {
-            FriendBinderTab.OWNED -> friendOwnedCards
-            FriendBinderTab.WISHLIST -> friendWishlistCards.sortedWith(
-                compareByDescending<HorrorCard> { (myCollection[it.id] ?: 0) > 1 }
-                    .thenByDescending { (myCollection[it.id] ?: 0) > 0 }
-                    .thenByDescending { it.rarity.rank }
-            )
-            FriendBinderTab.YOU_NEED -> cardsYouNeed
-            FriendBinderTab.SPARES -> friendSpareCards
+            FriendBinderTab.OWNED -> catalog.filter { (friendCollection[it.id] ?: 0) > 0 }
+            FriendBinderTab.WISHLIST -> catalog.filter { it.id in friendWishlist }
+            FriendBinderTab.YOU_NEED -> catalog.filter {
+                (friendCollection[it.id] ?: 0) > 1 && (myCollection[it.id] ?: 0) == 0
+            }
+            FriendBinderTab.SPARES -> catalog.filter { (friendCollection[it.id] ?: 0) > 1 }
         }
-        base.filter { card ->
-            val matchesRarity = rarityFilter == null || card.rarity == rarityFilter
-            val formattedNum = if (card.cardNumber > 0) "#${card.cardNumber.toString().padStart(3, '0')}" else ""
-            val matchesSearch = q.isEmpty() ||
-                card.name.lowercase().contains(q) ||
-                card.category.displayName.lowercase().contains(q) ||
-                card.rarity.displayName.lowercase().contains(q) ||
-                (card.cardNumber > 0 && (card.cardNumber.toString().contains(q) || formattedNum.contains(q)))
-            matchesRarity && matchesSearch
-        }
+        base.filter { rarityFilter == null || it.rarity == rarityFilter }
+            .sortedWith(compareByDescending<HorrorCard> { it.rarity.rank }.thenByDescending { it.totalPower })
     }
 
-    // Keep LiquidGlassBottomSheet rendered inline inside this full-screen overlay as a sibling of friendBackdrop
-    CompositionLocalProvider(LocalLiquidGlassSheetHost provides null) {
+    val tabOptions = remember { FriendBinderTab.entries.map { it.label } }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(GlassCanvas),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        BackdropResource(
+            artResId = backdropRes,
+            haze = localHaze,
+            reduceMotion = reduceMotion
+        )
+
         Box(
-            modifier = modifier
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 720.dp)
                 .fillMaxSize()
-                .background(HexBackground)
-                .testTag("friend_binder_screen"),
-            contentAlignment = Alignment.TopCenter
         ) {
-            // Layer 1: Backdrop source content
-            Column(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
                     .fillMaxSize()
-                    .layerBackdrop(friendBackdrop)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .testTag("friend_binder_screen"),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header with safe top clearance for floating back button
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(BurgundyContainer.copy(alpha = 0.55f), HexCharcoal)
-                            )
-                        )
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "${friend.name}'s Vault",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFamily = PirataOneFontFamily,
-                                    color = TextPrimary,
-                                    fontSize = 26.sp
-                                )
-                            )
-                            Text(
-                                text = "${friend.friendCode} · ${friendWishlist.size} wishlisted",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall.copy(color = TarnishedGold)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SecondaryActionButton(
-                                text = "GIFT",
-                                icon = Icons.Default.CardGiftcard,
-                                borderColor = TarnishedGold.copy(alpha = 0.7f),
-                                contentColor = TarnishedGold,
-                                onClick = {
-                                    val wishCard = myDuplicatesFriendWants.firstOrNull()?.id
-                                    onGiftFriend(friend.id, wishCard, false)
-                                },
-                                height = 48.dp,
-                                modifier = Modifier.testTag("friend_binder_gift_button")
-                            )
-                            PrimaryActionButton(
-                                text = "TRADE",
-                                icon = Icons.Default.SwapHoriz,
-                                onClick = {
-                                    // Duplicate-only rule: only auto-pick cards the friend has duplicates of (2+ copies)
-                                    val autoWanted = friendSparesYouNeed.firstOrNull()?.id
-                                    val autoOffer = myDuplicatesFriendWants.firstOrNull()?.id
-                                    onStartTrade(friend.friendCode, autoWanted, autoOffer)
-                                },
-                                containerColor = BloodRed,
-                                height = 48.dp,
-                                modifier = Modifier.testTag("friend_binder_quick_trade_button")
-                            )
-                        }
-                    }
-
-                    CollectionProgress(ownedUnique = friendOwnedCards.size, totalCatalog = catalog.size)
-
-                    // Smart Mutual Trade Highlights Strip
-                    if (!state.isLoading && state.errorMessage == null) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "friend_binder_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            TradeMatchPill(
-                                label = "YOU NEED",
-                                count = cardsYouNeed.size,
-                                subtext = if (friendHasOnMyWishlist > 0) "$friendHasOnMyWishlist on your wishlist" else "${friendSparesYouNeed.size} spare copies",
-                                accentColor = if (friendHasOnMyWishlist > 0) BrightCrimson else TarnishedGold,
-                                selected = selectedTab == FriendBinderTab.YOU_NEED,
-                                onClick = { selectedTab = FriendBinderTab.YOU_NEED },
-                                modifier = Modifier.weight(1f)
-                            )
-                            TradeMatchPill(
-                                label = "THEY WANT",
-                                count = friendWishlist.size,
-                                subtext = if (myDuplicatesFriendWants.isNotEmpty()) "${myDuplicatesFriendWants.size} you can offer!" else "See their wishlist",
-                                accentColor = if (myDuplicatesFriendWants.isNotEmpty()) SuccessEmerald else TarnishedGold,
-                                selected = selectedTab == FriendBinderTab.WISHLIST,
-                                onClick = { selectedTab = FriendBinderTab.WISHLIST },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    // Segmented Tabs
-                    GothicSegmentedTabs(
-                        options = FriendBinderTab.entries,
-                        selected = selectedTab,
-                        labelFor = { tab ->
-                            when (tab) {
-                                FriendBinderTab.OWNED -> "Vault (${friendOwnedCards.size})"
-                                FriendBinderTab.WISHLIST -> "Wishlist (${friendWishlistCards.size})"
-                                FriendBinderTab.YOU_NEED -> "Need (${cardsYouNeed.size})"
-                                FriendBinderTab.SPARES -> "Spares (${friendSpareCards.size})"
-                            }
-                        },
-                        onSelect = { selectedTab = it },
-                        testTagPrefix = "friend_binder_tab"
-                    )
-
-                    // Compact Rarity Filter Strip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Rarity.entries.forEach { rarity ->
-                            val isSelected = rarityFilter == rarity
-                            val chipShape = RoundedCornerShape(HexDeckTokens.ButtonCorner)
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(chipShape)
-                                    .background(if (isSelected) rarity.color.copy(alpha = 0.22f) else HexBackground)
-                                    .border(
-                                        width = if (isSelected) 1.2.dp else 0.8.dp,
-                                        color = if (isSelected) rarity.color else AntiqueBorder.copy(alpha = 0.5f),
-                                        shape = chipShape
-                                    )
-                                    .clickable {
-                                        rarityFilter = if (rarityFilter == rarity) null else rarity
-                                    }
-                                    .padding(vertical = 7.dp),
+                                    .size(48.dp)
+                                    .glass(haze = localHaze, shape = CircleShape, tint = tint)
+                                    .clickable(role = Role.Button, onClick = onBack)
+                                    .testTag("friend_binder_back"),
                                 contentAlignment = Alignment.Center
                             ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    contentDescription = "Back",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
+                                    text = "${friend.name}'s Vault",
+                                    color = Color.White,
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${friendCollection.count { it.value > 0 }}/${catalog.size} collected • ${friend.friendCode}",
+                                    color = TextSecondary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            GlassCapsuleButton(
+                                text = "Gift",
+                                leadingIcon = Icons.Filled.CardGiftcard,
+                                haze = localHaze,
+                                tint = tint,
+                                onClick = { onGiftFriend(friend.id, null, true) },
+                                modifier = Modifier.testTag("friend_binder_gift_coins")
+                            )
+                        }
+
+                        Segmented(
+                            options = tabOptions,
+                            selected = selectedTab.label,
+                            haze = localHaze,
+                            tint = tint,
+                            onSelect = { label ->
+                                FriendBinderTab.entries.firstOrNull { it.label == label }?.let {
+                                    selectedTab = it
+                                }
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GlassCapsuleButton(
+                                text = "All",
+                                selected = rarityFilter == null,
+                                haze = localHaze,
+                                tint = tint,
+                                onClick = { rarityFilter = null }
+                            )
+                            Rarity.entries.forEach { rarity ->
+                                val isSel = rarityFilter == rarity
+                                GlassCapsuleButton(
                                     text = rarity.shortCode,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = rarity.color,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    selected = isSel,
+                                    accentColor = rarity.color,
+                                    haze = localHaze,
+                                    tint = tint,
+                                    onClick = { rarityFilter = if (isSel) null else rarity }
                                 )
                             }
                         }
                     }
-
-                    // Search Field
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = {
-                            Text(
-                                "Search ${friend.name}'s cards…",
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(HexDeckTokens.TileCorner),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BrightCrimson,
-                            unfocusedBorderColor = HexBorder,
-                            focusedContainerColor = HexBackground,
-                            unfocusedContainerColor = HexBackground,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            cursorColor = BrightCrimson
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("friend_binder_search_input")
-                    )
                 }
-                HorizontalDivider(color = HexBorder, thickness = 0.75.dp)
 
-                // Main Grid / Loading / Error / Empty
                 when {
                     state.isLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "friend_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(color = BrightCrimson)
-                                Text(
-                                    text = "Opening ${friend.name}'s Vault…",
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary)
-                                )
+                                CircularProgressIndicator(color = Color.White)
                             }
                         }
                     }
 
                     state.errorMessage != null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding()
-                                .padding(20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            EmptyCollectionState(
-                                title = "Vault Unavailable",
-                                subtitle = state.errorMessage,
-                                actionLabel = "GO BACK",
-                                onAction = onBack
-                            )
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "friend_error") {
+                            GlassPanel(haze = localHaze, tint = tint) {
+                                Text(
+                                    text = state.errorMessage,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
 
-                    state.isNotSyncedYet -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding()
-                                .padding(20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            EmptyCollectionState(
-                                title = "Waiting for ${friend.name}'s Vault",
-                                subtitle = "${friend.name} hasn't opened HexDeck since friend binders launched. Once they open the app, their live Vault & Wishlist will appear here automatically.",
-                                actionLabel = "GO BACK",
-                                onAction = onBack
-                            )
-                        }
-                    }
-
-                    displayedCards.isEmpty() -> {
-                        val (emptyTitle, emptySubtitle) = when (selectedTab) {
-                            FriendBinderTab.WISHLIST -> "No Wishlisted Cards Yet" to "${friend.name} hasn't added any cards to their wishlist yet."
-                            FriendBinderTab.YOU_NEED -> "Nothing Missing Here" to "You already own every card shown in ${friend.name}'s Vault."
-                            FriendBinderTab.SPARES -> "No Spare Duplicates" to "${friend.name} doesn't have duplicate copies matching these filters right now."
-                            FriendBinderTab.OWNED -> "No Cards Found" to "Try clearing your search or rarity filter, or wait for ${friend.name} to open more packs."
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding()
-                                .padding(20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            EmptyCollectionState(
-                                title = emptyTitle,
-                                subtitle = emptySubtitle,
-                                actionLabel = if (searchQuery.isNotEmpty() || rarityFilter != null) "RESET FILTERS" else null,
-                                onAction = if (searchQuery.isNotEmpty() || rarityFilter != null) {
-                                    {
-                                        searchQuery = ""
-                                        rarityFilter = null
-                                    }
-                                } else null
-                            )
+                    cardsForTab.isEmpty() -> {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "friend_empty") {
+                            GlassPanel(haze = localHaze, tint = tint) {
+                                Text(
+                                    text = if (state.isNotSyncedYet) {
+                                        "${friend.name} hasn't synced their vault yet."
+                                    } else {
+                                        "No cards in ${selectedTab.label.lowercase()} right now."
+                                    },
+                                    color = TextSecondary,
+                                    fontSize = 15.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
 
                     else -> {
-                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val columnCount = if (maxWidth >= 520.dp) 3 else 2
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(columnCount),
-                                contentPadding = PaddingValues(
-                                    start = 14.dp,
-                                    end = 14.dp,
-                                    top = 14.dp,
-                                    bottom = 24.dp
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .navigationBarsPadding()
-                                    .testTag("friend_binder_card_grid")
-                            ) {
-                                items(displayedCards, key = { it.id }) { card ->
-                                    val friendQty = friendCollection[card.id] ?: 0
-                                    val myQty = myCollection[card.id] ?: 0
-                                    val onMyWishlist = card.id in myWishlist
-                                    val onTheirWishlist = card.id in friendWishlist
-
-                                    val (badgeText, badgeColor) = when {
-                                        selectedTab == FriendBinderTab.WISHLIST && myQty > 1 -> "YOU HAVE ×$myQty" to SuccessEmerald
-                                        selectedTab == FriendBinderTab.WISHLIST && myQty == 1 -> "YOU OWN 1" to TarnishedGold
-                                        onTheirWishlist && myQty > 1 -> "THEY WANT" to SuccessEmerald
-                                        myQty == 0 && friendQty > 1 -> "SPARE · NEED" to TarnishedGold
-                                        myQty == 0 && friendQty > 0 -> "YOU NEED" to BrightCrimson
-                                        else -> null to BrightCrimson
-                                    }
-
-                                    val actionLabel = when {
-                                        selectedTab == FriendBinderTab.WISHLIST && myQty > 1 -> "Offer / Gift"
-                                        selectedTab == FriendBinderTab.WISHLIST && myQty == 1 -> "Gift Card"
-                                        friendQty > 1 && myQty == 0 -> "Request"
-                                        friendQty > 1 -> "Trade"
-                                        else -> null
-                                    }
-
-                                    CardTile(
-                                        card = card,
-                                        cardIndex = card.cardNumber.takeIf { it > 0 },
-                                        isOwned = friendQty > 0 || selectedTab == FriendBinderTab.WISHLIST,
-                                        ownedCount = friendQty,
-                                        isWishlisted = onMyWishlist,
-                                        contextBadge = badgeText,
-                                        contextBadgeColor = badgeColor,
-                                        onClick = { inspectedCardId = card.id },
-                                        actionLabel = actionLabel,
-                                        onActionClick = actionLabel?.let {
-                                            {
-                                                if (selectedTab == FriendBinderTab.WISHLIST && myQty >= 1) {
-                                                    onGiftFriend(friend.id, card.id, false)
-                                                } else if (friendQty > 1) {
-                                                    val suggestedOffer = myDuplicatesFriendWants.firstOrNull()?.id
-                                                    onStartTrade(friend.friendCode, card.id, suggestedOffer)
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("friend_binder_card_${card.id}")
-                                    )
-                                }
+                        items(
+                            items = cardsForTab,
+                            key = { it.id },
+                            contentType = { "card_tile" }
+                        ) { card ->
+                            val friendQty = friendCollection[card.id] ?: 0
+                            val myQty = myCollection[card.id] ?: 0
+                            val badge = when {
+                                selectedTab == FriendBinderTab.WISHLIST && myQty > 1 -> "You have spare"
+                                friendQty > 1 && myQty == 0 -> "Tradeable"
+                                else -> null
                             }
-                        }
-                    }
-                }
-            }
-
-            // Layer 2: Floating Liquid Glass Back Bar (sibling of friendBackdrop)
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                LiquidGlassFloatingIconButton(
-                    backdrop = friendBackdrop,
-                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Back from friend binder",
-                    onClick = onBack,
-                    iconSize = 24.dp,
-                    modifier = Modifier.testTag("friend_binder_back_button")
-                )
-                Text(
-                    text = "FRIEND BINDER",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = TarnishedGold,
-                        letterSpacing = 1.6.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                )
-                Box(modifier = Modifier.size(48.dp))
-            }
-
-            // Layer 3: Liquid Glass Card Action Sheet (sibling of friendBackdrop)
-            inspectedCardId?.let { cardId ->
-                val card = catalog.firstOrNull { it.id == cardId }
-                if (card != null) {
-                    val friendQty = friendCollection[card.id] ?: 0
-                    val myQty = myCollection[card.id] ?: 0
-                    val onMyWishlist = card.id in myWishlist
-                    val onTheirWishlist = card.id in friendWishlist
-                    val suggestedOffer = myDuplicatesFriendWants.firstOrNull { it.id != card.id }
-                    val suggestedWant = friendSparesYouNeed.firstOrNull { it.id != card.id }
-
-                    LiquidGlassBottomSheet(
-                        backdrop = friendBackdrop,
-                        title = card.name,
-                        subtitle = "${card.rarity.displayName} · ${card.totalPower} OVR",
-                        onDismiss = { inspectedCardId = null }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HorrorCardView(
+                            GlassCardTile(
                                 card = card,
-                                isOwned = true,
-                                isCompact = true,
-                                animateAmbientEffects = false,
-                                modifier = Modifier.width(86.dp)
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "${friend.name} owns: ×$friendQty",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        color = if (friendQty > 1) TarnishedGold else TextPrimary
-                                    )
-                                )
-                                Text(
-                                    text = "You own: ×$myQty",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = if (myQty == 0) BrightCrimson else TextSecondary
-                                    )
-                                )
-                                if (onTheirWishlist) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = SuccessEmerald,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "On ${friend.name}'s Wishlist",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                color = SuccessEmerald,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        )
-                                    }
-                                }
-                                if (card.lore.isNotBlank()) {
-                                    Text(
-                                        text = card.lore,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = TextSecondary,
-                                            fontSize = 11.sp
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = HexBorder)
-
-                        // Toggle on YOUR wishlist
-                        SecondaryActionButton(
-                            text = if (onMyWishlist) "REMOVE FROM MY WISHLIST" else "ADD TO MY WISHLIST",
-                            icon = if (onMyWishlist) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            borderColor = if (onMyWishlist) BrightCrimson else TarnishedGold.copy(alpha = 0.6f),
-                            contentColor = if (onMyWishlist) BrightCrimson else TextPrimary,
-                            onClick = { onToggleMyWishlist(card.id) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("friend_card_toggle_wishlist")
-                        )
-
-                        // Gift directly to friend if you own a copy
-                        if (myQty >= 1 && (onTheirWishlist || friendQty == 0)) {
-                            SecondaryActionButton(
-                                text = "GIFT THIS CARD TO ${friend.name.uppercase()}",
-                                icon = Icons.Default.CardGiftcard,
-                                borderColor = SuccessEmerald.copy(alpha = 0.7f),
-                                contentColor = SuccessEmerald,
-                                onClick = {
-                                    inspectedCardId = null
-                                    onGiftFriend(friend.id, card.id, false)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("friend_card_gift_action")
-                            )
-                        }
-
-                        // Smart one-tap trade options
-                        if (onTheirWishlist && myQty > 1) {
-                            PrimaryActionButton(
-                                text = "OFFER YOUR DUPLICATE TO ${friend.name.uppercase()}",
-                                icon = Icons.Default.SwapHoriz,
-                                containerColor = BloodRed,
-                                onClick = {
-                                    inspectedCardId = null
-                                    onStartTrade(friend.friendCode, suggestedWant?.id, card.id)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("friend_card_offer_duplicate")
-                            )
-                        }
-
-                        // Duplicate-only rule: friend must own 2+ copies before you can request it
-                        if (friendQty >= 2) {
-                            if (suggestedOffer != null) {
-                                PrimaryActionButton(
-                                    text = "SWAP ${suggestedOffer.name.uppercase()} FOR THIS",
-                                    icon = Icons.Default.SwapHoriz,
-                                    containerColor = BloodRed,
-                                    onClick = {
-                                        inspectedCardId = null
-                                        onStartTrade(friend.friendCode, card.id, suggestedOffer.id)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("friend_card_smart_swap")
-                                )
-                                SecondaryActionButton(
-                                    text = "JUST ASK ${friend.name.uppercase()} FOR DUPLICATE",
-                                    borderColor = TarnishedGold.copy(alpha = 0.6f),
-                                    contentColor = TarnishedGold,
-                                    onClick = {
-                                        inspectedCardId = null
-                                        onStartTrade(friend.friendCode, card.id, null)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("friend_card_ask_only")
-                                )
-                            } else {
-                                PrimaryActionButton(
-                                    text = "REQUEST DUPLICATE FROM ${friend.name.uppercase()}",
-                                    icon = Icons.Default.SwapHoriz,
-                                    containerColor = BloodRed,
-                                    onClick = {
-                                        inspectedCardId = null
-                                        onStartTrade(friend.friendCode, card.id, null)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("friend_card_request_trade")
-                                )
-                            }
-                        } else if (friendQty == 1) {
-                            Text(
-                                text = "${friend.name} only owns 1 copy of this card. You can only request cards a friend has a duplicate of (×2+).",
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
+                                isOwned = friendQty > 0 || selectedTab == FriendBinderTab.WISHLIST,
+                                ownedCount = friendQty,
+                                isWishlisted = card.id in myWishlist,
+                                badgeText = badge,
+                                onClick = { inspectedCardId = card.id }
                             )
                         }
                     }
@@ -754,62 +321,102 @@ fun FriendBinderScreen(
             }
         }
     }
-}
 
-@Composable
-private fun TradeMatchPill(
-    label: String,
-    count: Int,
-    subtext: String,
-    accentColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(HexDeckTokens.TileCorner)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(if (selected) accentColor.copy(alpha = 0.16f) else HexSurface)
-            .border(
-                width = if (selected) 1.2.dp else 0.9.dp,
-                color = if (selected) accentColor else AntiqueBorder.copy(alpha = 0.65f),
-                shape = shape
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = accentColor,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.8.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            )
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            )
+    if (inspectedCard != null) {
+        val friendQty = friendCollection[inspectedCard.id] ?: 0
+        val myQty = myCollection[inspectedCard.id] ?: 0
+        val isWishlisted = inspectedCard.id in myWishlist
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val setBackdrop = LocalBackdropOverride.current
+        DisposableEffect(inspectedCard.artResId) {
+            setBackdrop(inspectedCard.artResId)
+            onDispose { setBackdrop(null) }
         }
-        Text(
-            text = subtext,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall.copy(
-                color = TextSecondary,
-                fontSize = 10.sp
-            )
-        )
+
+        ModalBottomSheet(
+            onDismissRequest = { inspectedCardId = null },
+            sheetState = sheetState,
+            shape = LiquidSheetDefaults.Shape,
+            containerColor = LiquidSheetDefaults.ContainerColor,
+            contentColor = Color.White,
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 12.dp, bottom = 8.dp)
+                        .size(width = 40.dp, height = 5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.4f))
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                inspectedCard.artResId?.let { res ->
+                    TiltArtResource(
+                        resId = res,
+                        description = inspectedCard.name,
+                        preferRgb565 = true
+                    )
+                }
+                Text(
+                    text = inspectedCard.name,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "${inspectedCard.rarity.displayName} • Total power ${inspectedCard.totalPower} • ${friend.name} owns $friendQty • You own $myQty",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+                if (friendQty > 1) {
+                    GlassAccentButton(
+                        text = "Request trade from ${friend.name}",
+                        leadingIcon = Icons.Filled.SwapHoriz,
+                        onClick = {
+                            inspectedCardId = null
+                            onStartTrade(friend.friendCode, inspectedCard.id, null)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (myQty > 1) {
+                    GlassCapsuleButton(
+                        text = "Gift spare copy to ${friend.name}",
+                        leadingIcon = Icons.Filled.CardGiftcard,
+                        haze = localHaze,
+                        tint = tint,
+                        onClick = {
+                            inspectedCardId = null
+                            onGiftFriend(friend.id, inspectedCard.id, false)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                GlassCapsuleButton(
+                    text = if (isWishlisted) "Remove from wishlist" else "Add to my wishlist",
+                    leadingIcon = if (isWishlisted) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    accentColor = RingCollectionColor,
+                    selected = isWishlisted,
+                    haze = localHaze,
+                    tint = tint,
+                    onClick = { onToggleMyWishlist(inspectedCard.id) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                GlassPrimaryButton(
+                    text = "Done",
+                    onClick = { inspectedCardId = null },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }

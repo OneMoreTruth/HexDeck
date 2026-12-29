@@ -187,8 +187,7 @@ fun TradeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(tradeBackdrop)
-                .background(HexBackground)
+                .background(Color.Transparent)
         ) {
             Column(
                 modifier = Modifier
