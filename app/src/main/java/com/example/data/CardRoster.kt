@@ -9,7 +9,7 @@ import com.example.model.Rarity
 /**
  * Authoritative catalog of 131 unique Horror Cards (#1-#131)
  * matching hexdeck_cards_1_130_upsert.sql (including #131 Art the Clown, CURSED 1-in-3,000).
- * Existing slugs (including "nosferatu" for #4) and bundled artwork drawables (#1-#10, #31-#131) are preserved.
+ * Existing slugs (including "nosferatu" for #4) and bundled artwork drawables (#1-#131) are preserved.
  */
 object CardRoster {
     const val EXPECTED_CARD_COUNT: Int = 131
@@ -168,7 +168,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/the-banshee.png",
             lore = "Her keening shatters glass before the lantern even flickers.",
-            stats = CardStats(power = 58, health = 62, fear = 88, speed = 79, occult = 82)
+            stats = CardStats(power = 58, health = 62, fear = 88, speed = 79, occult = 82),
+            artResId = R.drawable.card_banshee
         ),
         HorrorCard(
             id = "spring-heeled-jack",
@@ -179,7 +180,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/spring-heeled-jack.png",
             lore = "Leaps rooftops in blue flame and vanishes before the whistle blows.",
-            stats = CardStats(power = 67, health = 60, fear = 74, speed = 94, occult = 45)
+            stats = CardStats(power = 67, health = 60, fear = 74, speed = 94, occult = 45),
+            artResId = R.drawable.card_spring_heeled_jack
         ),
         HorrorCard(
             id = "the-pale-bride",
@@ -190,7 +192,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-pale-bride.png",
             lore = "Still wears veil lace soaked in cellar damp and old vows.",
-            stats = CardStats(power = 52, health = 66, fear = 85, speed = 64, occult = 86)
+            stats = CardStats(power = 52, health = 66, fear = 85, speed = 64, occult = 86),
+            artResId = R.drawable.card_pale_bride
         ),
         HorrorCard(
             id = "bogeyman-of-the-marsh",
@@ -201,7 +204,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/bogeyman-of-the-marsh.png",
             lore = "Drags roots and river silt wherever boots stray off the boards.",
-            stats = CardStats(power = 61, health = 71, fear = 68, speed = 54, occult = 52)
+            stats = CardStats(power = 61, health = 71, fear = 68, speed = 54, occult = 52),
+            artResId = R.drawable.card_bogeyman_of_the_marsh
         ),
         HorrorCard(
             id = "channel-zero",
@@ -212,7 +216,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/channel-zero.png",
             lore = "Broadcasts after midnight on sets that were never plugged in.",
-            stats = CardStats(power = 48, health = 55, fear = 87, speed = 72, occult = 79)
+            stats = CardStats(power = 48, health = 55, fear = 87, speed = 72, occult = 79),
+            artResId = R.drawable.card_channel_zero
         ),
         HorrorCard(
             id = "golem-of-prague",
@@ -223,7 +228,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/golem-of-prague.png",
             lore = "Clay bound by sacred script—slow to turn, impossible to dent.",
-            stats = CardStats(power = 91, health = 96, fear = 72, speed = 28, occult = 78)
+            stats = CardStats(power = 91, health = 96, fear = 72, speed = 28, occult = 78),
+            artResId = R.drawable.card_golem_of_prague
         ),
         HorrorCard(
             id = "the-hollow-usher",
@@ -234,7 +240,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-hollow-usher.png",
             lore = "Seats the dead in front rows and keeps the exits latched.",
-            stats = CardStats(power = 49, health = 58, fear = 65, speed = 61, occult = 63)
+            stats = CardStats(power = 49, health = 58, fear = 65, speed = 61, occult = 63),
+            artResId = R.drawable.card_hollow_usher
         ),
         HorrorCard(
             id = "wendigo-of-the-pines",
@@ -245,7 +252,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/wendigo-of-the-pines.png",
             lore = "Starving winter hunger given antlers, frost, and tireless stride.",
-            stats = CardStats(power = 89, health = 81, fear = 92, speed = 86, occult = 68)
+            stats = CardStats(power = 89, health = 81, fear = 92, speed = 86, occult = 68),
+            artResId = R.drawable.card_wendigo_of_the_pines
         ),
         HorrorCard(
             id = "nurse-mercy",
@@ -256,7 +264,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/nurse-mercy.png",
             lore = "Wheels an empty trolley down wards that closed decades ago.",
-            stats = CardStats(power = 42, health = 52, fear = 57, speed = 50, occult = 44)
+            stats = CardStats(power = 42, health = 52, fear = 57, speed = 50, occult = 44),
+            artResId = R.drawable.card_nurse_mercy
         ),
         HorrorCard(
             id = "baba-yaga",
@@ -267,7 +276,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/baba-yaga.png",
             lore = "Bargains in bone and iron from a house that walks on fowl legs.",
-            stats = CardStats(power = 84, health = 85, fear = 93, speed = 69, occult = 99)
+            stats = CardStats(power = 84, health = 85, fear = 93, speed = 69, occult = 99),
+            artResId = R.drawable.card_baba_yaga
         ),
         HorrorCard(
             id = "the-dead-drop",
@@ -278,7 +288,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-dead-drop.png",
             lore = "A haunting presence known as The Dead Drop, feared wherever its legend is told.",
-            stats = CardStats(power = 38, health = 46, fear = 62, speed = 58, occult = 51)
+            stats = CardStats(power = 38, health = 46, fear = 62, speed = 58, occult = 51),
+            artResId = R.drawable.card_dead_drop
         ),
         HorrorCard(
             id = "static-caller",
@@ -289,7 +300,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/static-caller.png",
             lore = "Knows which room you are standing in before the tone drops.",
-            stats = CardStats(power = 45, health = 52, fear = 76, speed = 74, occult = 66)
+            stats = CardStats(power = 45, health = 52, fear = 76, speed = 74, occult = 66),
+            artResId = R.drawable.card_static_caller
         ),
         HorrorCard(
             id = "vicar-of-ash",
@@ -300,7 +312,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/vicar-of-ash.png",
             lore = "Reads rites backward to keep the choir stalls breathing.",
-            stats = CardStats(power = 56, health = 69, fear = 78, speed = 52, occult = 88)
+            stats = CardStats(power = 56, health = 69, fear = 78, speed = 52, occult = 88),
+            artResId = R.drawable.card_vicar_of_ash
         ),
         HorrorCard(
             id = "red-eye-hitcher",
@@ -311,7 +324,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/red-eye-hitcher.png",
             lore = "Flags down taillights on wet A-roads and never reaches the next junction.",
-            stats = CardStats(power = 63, health = 60, fear = 72, speed = 77, occult = 44)
+            stats = CardStats(power = 63, health = 60, fear = 72, speed = 77, occult = 44),
+            artResId = R.drawable.card_red_eye_hitcher
         ),
         HorrorCard(
             id = "the-bell-ringer",
@@ -322,7 +336,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/the-bell-ringer.png",
             lore = "A haunting presence known as The Bell-Ringer, feared wherever its legend is told.",
-            stats = CardStats(power = 44, health = 55, fear = 60, speed = 48, occult = 59)
+            stats = CardStats(power = 44, health = 55, fear = 60, speed = 48, occult = 59),
+            artResId = R.drawable.card_bell_ringer
         ),
         HorrorCard(
             id = "mirror-twin",
@@ -333,7 +348,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/mirror-twin.png",
             lore = "Smiles half a second after you look away from the glass.",
-            stats = CardStats(power = 54, health = 58, fear = 84, speed = 81, occult = 83)
+            stats = CardStats(power = 54, health = 58, fear = 84, speed = 81, occult = 83),
+            artResId = R.drawable.card_mirror_twin
         ),
         HorrorCard(
             id = "silt-revenant",
@@ -344,7 +360,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/silt-revenant.png",
             lore = "Rises from peat cuts still clutching iron bog-hooks.",
-            stats = CardStats(power = 66, health = 74, fear = 64, speed = 43, occult = 55)
+            stats = CardStats(power = 66, health = 74, fear = 64, speed = 43, occult = 55),
+            artResId = R.drawable.card_silt_revenant
         ),
         HorrorCard(
             id = "night-shift-archivist",
@@ -355,7 +372,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/night-shift-archivist.png",
             lore = "A haunting presence known as Night-Shift Archivist, feared wherever its legend is told.",
-            stats = CardStats(power = 36, health = 49, fear = 59, speed = 53, occult = 61)
+            stats = CardStats(power = 36, health = 49, fear = 59, speed = 53, occult = 61),
+            artResId = R.drawable.card_night_shift_archivist
         ),
         HorrorCard(
             id = "the-mothman-of-point",
@@ -366,7 +384,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/the-mothman-of-point.png",
             lore = "Crimson eyes in the fog—an omen that outruns every siren.",
-            stats = CardStats(power = 82, health = 78, fear = 90, speed = 95, occult = 85)
+            stats = CardStats(power = 82, health = 78, fear = 90, speed = 95, occult = 85),
+            artResId = R.drawable.card_mothman_of_point
         ),
         HorrorCard(
             id = "lich-of-the-ossuary",
@@ -377,7 +396,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/lich-of-the-ossuary.png",
             lore = "Crown of finger-bones ruling a catacomb that never empties.",
-            stats = CardStats(power = 88, health = 89, fear = 91, speed = 51, occult = 97)
+            stats = CardStats(power = 88, health = 89, fear = 91, speed = 51, occult = 97),
+            artResId = R.drawable.card_lich_of_the_ossuary
         ),
         HorrorCard(
             id = "the-headless-horseman",
