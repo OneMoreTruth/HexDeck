@@ -9,7 +9,7 @@ import com.example.model.Rarity
 /**
  * Authoritative catalog of 131 unique Horror Cards (#1-#131)
  * matching hexdeck_cards_1_130_upsert.sql (including #131 Art the Clown, CURSED 1-in-3,000).
- * Existing slugs (including "nosferatu" for #4) and bundled artwork drawables (#1-#10, #31-#60) are preserved.
+ * Existing slugs (including "nosferatu" for #4) and bundled artwork drawables (#1-#10, #31-#131) are preserved.
  */
 object CardRoster {
     const val EXPECTED_CARD_COUNT: Int = 131
@@ -1348,7 +1348,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/baron-samedi-s-broker.png",
             lore = "Trades favors in top hats and grave-dust at crossroads shrines.",
-            stats = CardStats(power = 80, health = 82, fear = 88, speed = 76, occult = 95)
+            stats = CardStats(power = 80, health = 82, fear = 88, speed = 76, occult = 95),
+            artResId = R.drawable.card_baron_samedis_broker
         ),
         HorrorCard(
             id = "the-salt-crowned-banshee",
@@ -1359,7 +1360,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/the-salt-crowned-banshee.png",
             lore = "Weeps brine across coastal cliffs before gale warnings sound.",
-            stats = CardStats(power = 56, health = 63, fear = 87, speed = 74, occult = 83)
+            stats = CardStats(power = 56, health = 63, fear = 87, speed = 74, occult = 83),
+            artResId = R.drawable.card_salt_crowned_banshee
         ),
         HorrorCard(
             id = "chalk-dust-poltergeist",
@@ -1370,7 +1372,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/chalk-dust-poltergeist.png",
             lore = "Spells names across school blackboards after the caretaker leaves.",
-            stats = CardStats(power = 34, health = 47, fear = 62, speed = 64, occult = 60)
+            stats = CardStats(power = 34, health = 47, fear = 62, speed = 64, occult = 60),
+            artResId = R.drawable.card_chalk_dust_poltergeist
         ),
         HorrorCard(
             id = "the-briar-witch",
@@ -1381,7 +1384,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/the-briar-witch.png",
             lore = "Threads thorns through fences to snag trespassers at dusk.",
-            stats = CardStats(power = 51, health = 62, fear = 73, speed = 55, occult = 81)
+            stats = CardStats(power = 51, health = 62, fear = 73, speed = 55, occult = 81),
+            artResId = R.drawable.card_briar_witch
         ),
         HorrorCard(
             id = "obsidian-gargoyle",
@@ -1392,7 +1396,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/obsidian-gargoyle.png",
             lore = "Perches over cathedral gutters waiting for lightning to wake it.",
-            stats = CardStats(power = 78, health = 87, fear = 72, speed = 40, occult = 68)
+            stats = CardStats(power = 78, health = 87, fear = 72, speed = 40, occult = 68),
+            artResId = R.drawable.card_obsidian_gargoyle
         ),
         HorrorCard(
             id = "the-dead-signal-dj",
@@ -1403,7 +1408,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-dead-signal-dj.png",
             lore = "Broadcasts numbers and breathing over pirate FM frequencies.",
-            stats = CardStats(power = 46, health = 51, fear = 76, speed = 71, occult = 69)
+            stats = CardStats(power = 46, health = 51, fear = 76, speed = 71, occult = 69),
+            artResId = R.drawable.card_dead_signal_dj
         ),
         HorrorCard(
             id = "cinder-eyed-stag",
@@ -1414,7 +1420,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/cinder-eyed-stag.png",
             lore = "Charges through bracken with glowing antlers that leave scorched turf.",
-            stats = CardStats(power = 87, health = 84, fear = 83, speed = 91, occult = 73)
+            stats = CardStats(power = 87, health = 84, fear = 83, speed = 91, occult = 73),
+            artResId = R.drawable.card_cinder_eyed_stag
         ),
         HorrorCard(
             id = "the-pale-notary",
@@ -1425,7 +1432,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-pale-notary.png",
             lore = "Stamps deeds for houses that have stood empty for a century.",
-            stats = CardStats(power = 38, health = 52, fear = 61, speed = 46, occult = 62)
+            stats = CardStats(power = 38, health = 52, fear = 61, speed = 46, occult = 62),
+            artResId = R.drawable.card_pale_notary
         ),
         HorrorCard(
             id = "lament-of-the-catacombs",
@@ -1436,7 +1444,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/lament-of-the-catacombs.png",
             lore = "Echoes in Latin whenever torches burn low beneath the nave.",
-            stats = CardStats(power = 58, health = 66, fear = 85, speed = 61, occult = 88)
+            stats = CardStats(power = 58, health = 66, fear = 85, speed = 61, occult = 88),
+            artResId = R.drawable.card_lament_of_the_catacombs
         ),
         HorrorCard(
             id = "the-hollow-scarecrow",
@@ -1447,7 +1456,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/the-hollow-scarecrow.png",
             lore = "Turns its burlap head toward the farmhouse every time thunder rolls.",
-            stats = CardStats(power = 42, health = 56, fear = 66, speed = 43, occult = 57)
+            stats = CardStats(power = 42, health = 56, fear = 66, speed = 43, occult = 57),
+            artResId = R.drawable.card_hollow_scarecrow
         ),
         HorrorCard(
             id = "wraith-of-the-foundry",
@@ -1458,7 +1468,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/wraith-of-the-foundry.png",
             lore = "Walks molten catwalks leaving bootprints of cooling slag.",
-            stats = CardStats(power = 68, health = 71, fear = 80, speed = 66, occult = 67)
+            stats = CardStats(power = 68, health = 71, fear = 80, speed = 66, occult = 67),
+            artResId = R.drawable.card_wraith_of_the_foundry
         ),
         HorrorCard(
             id = "the-silver-tongued-ghast",
@@ -1469,7 +1480,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-silver-tongued-ghast.png",
             lore = "Mimics familiar voices through intercoms to unlock bolted doors.",
-            stats = CardStats(power = 49, health = 55, fear = 77, speed = 70, occult = 75)
+            stats = CardStats(power = 49, health = 55, fear = 77, speed = 70, occult = 75),
+            artResId = R.drawable.card_silver_tongued_ghast
         ),
         HorrorCard(
             id = "marrow-king-of-the-crypt",
@@ -1480,7 +1492,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/marrow-king-of-the-crypt.png",
             lore = "Sits enthroned on stacked reliquaries commanding every lesser shade.",
-            stats = CardStats(power = 93, health = 94, fear = 91, speed = 57, occult = 92)
+            stats = CardStats(power = 93, health = 94, fear = 91, speed = 57, occult = 92),
+            artResId = R.drawable.card_marrow_king_of_the_crypt
         ),
         HorrorCard(
             id = "the-fog-horn-leviathan",
@@ -1491,7 +1504,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-fog-horn-leviathan.png",
             lore = "Answers ships' horns from beneath harbor breakwaters.",
-            stats = CardStats(power = 92, health = 93, fear = 89, speed = 52, occult = 81)
+            stats = CardStats(power = 92, health = 93, fear = 89, speed = 52, occult = 81),
+            artResId = R.drawable.card_fog_horn_leviathan
         ),
         HorrorCard(
             id = "glass-eyed-changeling",
@@ -1502,7 +1516,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/glass-eyed-changeling.png",
             lore = "Leaves a twig-and-clay double in the cradle before dawn.",
-            stats = CardStats(power = 47, health = 53, fear = 72, speed = 68, occult = 71)
+            stats = CardStats(power = 47, health = 53, fear = 72, speed = 68, occult = 71),
+            artResId = R.drawable.card_glass_eyed_changeling
         ),
         HorrorCard(
             id = "the-midnight-bellhop-shade",
@@ -1513,7 +1528,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-midnight-bellhop-shade.png",
             lore = "Checks guests into corridor wings that don't appear on blueprints.",
-            stats = CardStats(power = 36, health = 48, fear = 60, speed = 53, occult = 53)
+            stats = CardStats(power = 36, health = 48, fear = 60, speed = 53, occult = 53),
+            artResId = R.drawable.card_midnight_bellhop_shade
         ),
         HorrorCard(
             id = "sunken-reliquary-warden",
@@ -1524,7 +1540,8 @@ object CardRoster {
             category = CardCategory.PUBLIC_DOMAIN,
             imageUrl = "/cards/sunken-reliquary-warden.png",
             lore = "Protects gilded chalices inside flooded crypt vaults.",
-            stats = CardStats(power = 74, health = 85, fear = 75, speed = 44, occult = 82)
+            stats = CardStats(power = 74, health = 85, fear = 75, speed = 44, occult = 82),
+            artResId = R.drawable.card_sunken_reliquary_warden
         ),
         HorrorCard(
             id = "the-static-choir",
@@ -1535,7 +1552,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-static-choir.png",
             lore = "Sings in overlapping radio frequencies that rattle fillings.",
-            stats = CardStats(power = 52, health = 58, fear = 86, speed = 75, occult = 85)
+            stats = CardStats(power = 52, health = 58, fear = 86, speed = 75, occult = 85),
+            artResId = R.drawable.card_static_choir
         ),
         HorrorCard(
             id = "black-wool-shepherd",
@@ -1546,7 +1564,8 @@ object CardRoster {
             category = CardCategory.FOLKLORE,
             imageUrl = "/cards/black-wool-shepherd.png",
             lore = "Herds stray spirits across moorland with a crook of yew.",
-            stats = CardStats(power = 59, health = 67, fear = 69, speed = 59, occult = 63)
+            stats = CardStats(power = 59, health = 67, fear = 69, speed = 59, occult = 63),
+            artResId = R.drawable.card_black_wool_shepherd
         ),
         HorrorCard(
             id = "the-cursed-cartographer",
@@ -1557,7 +1576,8 @@ object CardRoster {
             category = CardCategory.ORIGINAL,
             imageUrl = "/cards/the-cursed-cartographer.png",
             lore = "Draws roads on vellum that appear on GPS the next morning.",
-            stats = CardStats(power = 50, health = 59, fear = 79, speed = 63, occult = 84)
+            stats = CardStats(power = 50, health = 59, fear = 79, speed = 63, occult = 84),
+            artResId = R.drawable.card_cursed_cartographer
         ),
         HorrorCard(
             id = "art-the-clown",

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -119,15 +122,24 @@ fun ProfileScreen(
     val glassTint = LocalGlassTint.current
     val setGlassTint = LocalGlassTintSetter.current
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     var subView by remember { mutableStateOf(ProfileSubView.OVERVIEW) }
     var activeSheet by remember { mutableStateOf(ProfileSheet.NONE) }
     var copiedFriendId by remember { mutableStateOf(false) }
+    var copiedFeedbackEmail by remember { mutableStateOf(false) }
 
     LaunchedEffect(copiedFriendId) {
         if (copiedFriendId) {
             delay(1800L)
             copiedFriendId = false
+        }
+    }
+
+    LaunchedEffect(copiedFeedbackEmail) {
+        if (copiedFeedbackEmail) {
+            delay(1800L)
+            copiedFeedbackEmail = false
         }
     }
 
@@ -470,6 +482,30 @@ fun ProfileScreen(
                         showDividerAbove = true,
                         onClick = onOpenTutorial,
                         modifier = Modifier.testTag("profile_tutorial_row")
+                    )
+
+                    GlassListRow(
+                        title = "Email me your ideas or feedback!",
+                        subtitle = "Hexdeck.admin@gmail.com",
+                        trailingText = if (copiedFeedbackEmail) "Copied" else "Email",
+                        accentTextColor = if (copiedFeedbackEmail) RingCollectionColor else TextSecondary,
+                        showDividerAbove = true,
+                        onClick = {
+                            val feedbackEmail = "Hexdeck.admin@gmail.com"
+                            val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                                data = Uri.parse(
+                                    "mailto:$feedbackEmail?subject=${Uri.encode("HexDeck Ideas & Feedback")}"
+                                )
+                            }
+                            val launched = runCatching {
+                                context.startActivity(emailIntent)
+                            }.isSuccess
+                            if (!launched) {
+                                clipboard.setText(AnnotatedString(feedbackEmail))
+                                copiedFeedbackEmail = true
+                            }
+                        },
+                        modifier = Modifier.testTag("profile_feedback_email_row")
                     )
 
                     GlassListRow(

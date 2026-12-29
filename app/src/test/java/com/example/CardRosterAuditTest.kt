@@ -201,7 +201,7 @@ class CardRosterAuditTest {
         assertEquals("The Cursed Cartographer", CardRoster.getByNumber(130)?.name)
         assertEquals("Art the Clown", CardRoster.getByNumber(131)?.name)
 
-        val cardsWithBundledArt = (1..10).toSet() + (31..110).toSet() + setOf(131)
+        val cardsWithBundledArt = (1..10).toSet() + (31..131).toSet()
         (1..131).forEach { num ->
             if (num in cardsWithBundledArt) {
                 assertNotNull("Expected bundled artwork for #$num", CardRoster.getByNumber(num)?.artResId)
