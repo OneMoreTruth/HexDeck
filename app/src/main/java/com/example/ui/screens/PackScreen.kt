@@ -93,6 +93,7 @@ import com.example.model.PulledCard
 import com.example.model.Rarity
 import com.example.model.formatCount
 import com.example.model.formatPackCountdown
+import com.example.ui.PackRipState
 import com.example.ui.PackStage
 import kotlinx.coroutines.delay
 import com.example.ui.components.PackRip3DScreen
@@ -125,6 +126,7 @@ fun PackScreen(
     onSelectTier: (PackTier) -> Unit,
     onBuyPack: (PackTier, Boolean, Boolean) -> Unit,
     onTearPack: () -> Unit,
+    onSetPackRipState: (PackRipState) -> Unit = {},
     onRevealCard: (Int) -> Unit,
     onFlipAll: () -> Unit,
     onCloseReveal: () -> Unit,
@@ -185,7 +187,8 @@ fun PackScreen(
                     }
                     PackRip3DScreen(
                         tier = effectiveTier,
-                        pulls = currentStage.pulls,
+                        ripState = currentStage.ripState,
+                        onRipStateChange = onSetPackRipState,
                         customTitle = when {
                             currentStage.isTimedFreePack -> "4H STANDARD CRYPT"
                             currentStage.isFreePack -> "FREE STANDARD CRYPT"

@@ -901,6 +901,7 @@ fun CryptDeckApp(
                         )
                     },
                     onTearPack = viewModel::tearPackOpen,
+                    onSetPackRipState = viewModel::setPackRipState,
                     onRevealCard = viewModel::revealPulledCard,
                     onFlipAll = viewModel::flipAllPulledCards,
                     onCloseReveal = viewModel::closePackReveal,

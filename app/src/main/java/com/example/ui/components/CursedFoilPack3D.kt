@@ -1,13 +1,9 @@
 package com.example.ui.components
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,26 +16,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,15 +40,12 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.HexDeckAudioManager
 import com.example.model.PackTier
-import com.example.model.PulledCard
+import com.example.ui.PackRipState
 import com.example.ui.theme.GlassCanvas
 import com.example.ui.theme.TextSecondary
 import com.google.android.filament.Engine
 import com.google.android.filament.IndirectLight
-import com.google.android.filament.MaterialInstance
-import com.google.android.filament.Texture
-import com.google.android.filament.TextureSampler
-import com.google.android.filament.android.TextureHelper
+import com.google.android.filament.View
 import io.github.sceneview.Scene
 import io.github.sceneview.environment.Environment
 import io.github.sceneview.math.Position
@@ -69,12 +57,14 @@ import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMainLightNode
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberNodes
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 
 private const val TAG = "BoosterPack3DViewer"
+private const val RIP_SCRUB_START_SEC = 0.55f
+private const val RIP_SCRUB_END_SEC = 0.80f
+private const val RIP_COMMIT_THRESHOLD = 0.60f
 
 /**
  * Resolves the dedicated `.glb` asset filename in `app/src/main/assets/` for a booster pack ID.
@@ -94,18 +84,21 @@ fun packGlbAssetForId(packId: String): String =
 private enum class PackAnimMode {
     IDLE,
     SPIN_ONCE,
-    RIP_OPEN,
-    RIP_HELD
+    TEARING_SCRUB,
+    TEARING_EASE_BACK,
+    RIP_COMMITTED,
+    RIP_FINISHED
 }
 
 private class Pack3DController {
     var mode: PackAnimMode = PackAnimMode.IDLE
     var animTimeSec: Float = 0f
+    var scrubTimeSec: Float = RIP_SCRUB_START_SEC
     var lastFrameNanos: Long = 0L
 
     var yawDegrees: Float = 0f
     var yawVelocityDegPerSec: Float = 0f
-    var isDragging: Boolean = false
+    var isDraggingRotation: Boolean = false
 
     var idleIdx: Int = 0
     var spinIdx: Int = 1
@@ -113,40 +106,42 @@ private class Pack3DController {
     var idleDuration: Float = 4.0f
     var spinDuration: Float = 1.4f
     var ripDuration: Float = 2.2f
-    var ripHeldNotified: Boolean = false
+    var ripFinishedNotified: Boolean = false
 }
-
-private data class BoundCardTexture(
-    val texture: Texture,
-    val materialInstance: MaterialInstance
-)
 
 /**
  * Reusable Filament/SceneView 3D booster pack viewer that loads ONLY the visible pack's `.glb`
  * based on [packId]:
  *
- * - Loops `"Idle"` by default.
- * - Dragging sideways rotates the pack with smooth momentum.
- * - Tapping plays `"Spin"` once and returns to `"Idle"`.
- * - When [playRipOpen] is true, binds [pulledCardArtResIds] onto nodes `Card1`, `Card2`, `Card3`,
- *   plays `"RipOpen"` once, holds the last frame, and invokes [onRipAnimationHeld].
+ * - Always hides the placeholder 3D `Card1`, `Card2`, and `Card3` renderables.
+ * - Background is fully transparent (`PixelFormat.TRANSLUCENT` + `View.BlendMode.TRANSLUCENT`).
+ * - When [enableTopSwipeRip] is false (preview mode): loops `"Idle"`, sideways drag rotates
+ *   with momentum, tap plays `"Spin"` once.
+ * - When [enableTopSwipeRip] is true (pack opening mode):
+ *   - `SEALED`: loops `"Idle"`. Dragging below the top 25% rotates with momentum; tapping plays `"Spin"` once.
+ *   - `TEARING`: horizontal drag starting in the top 25% (either direction) scrubs `"RipOpen"`
+ *     between 0.55s and 0.80s (`progress = dragDist / (0.70 * width)`).
+ *   - Release < 60%: eases back to `SEALED`.
+ *   - Release >= 60% (or [ripState] transitions to `OPENED` via accessibility button): plays `"RipOpen"`
+ *     from current time to `2.2s` once (clamped to `duration - 0.001f` so Filament never wraps back to 0s),
+ *     then calls [onRipComplete] immediately.
  */
 @Composable
 fun BoosterPack3DViewer(
     packId: String,
     modifier: Modifier = Modifier,
     @DrawableRes fallbackArtResId: Int = R.drawable.pack_standard_crypt,
-    pulledCardArtResIds: List<Int?> = emptyList(),
-    playRipOpen: Boolean = false,
-    zOrderOnTop: Boolean = false,
-    onRipAnimationHeld: (() -> Unit)? = null
+    enableTopSwipeRip: Boolean = false,
+    ripState: PackRipState = PackRipState.SEALED,
+    onRipStateChange: ((PackRipState) -> Unit)? = null,
+    onRipComplete: (() -> Unit)? = null,
+    zOrderOnTop: Boolean = true
 ) {
     // Graceful fallback under Robolectric JVM unit tests where native Filament .so libs aren't loaded
     if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
-        LaunchedEffect(playRipOpen) {
-            if (playRipOpen) {
-                delay(50L)
-                onRipAnimationHeld?.invoke()
+        LaunchedEffect(enableTopSwipeRip, ripState) {
+            if (enableTopSwipeRip && ripState == PackRipState.OPENED) {
+                onRipComplete?.invoke()
             }
         }
         FastDrawableImage(
@@ -161,9 +156,10 @@ fun BoosterPack3DViewer(
     }
 
     val assetPath = remember(packId) { packGlbAssetForId(packId) }
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val latestOnRipHeld by rememberUpdatedState(onRipAnimationHeld)
+    val latestRipState by rememberUpdatedState(ripState)
+    val latestOnRipStateChange by rememberUpdatedState(onRipStateChange)
+    val latestOnRipComplete by rememberUpdatedState(onRipComplete)
 
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
@@ -172,13 +168,10 @@ fun BoosterPack3DViewer(
     // Studio spherical-harmonics IBL so metallic foil gleams evenly from front and back
     val studioIndirectLight = remember(engine) {
         val shBands = floatArrayOf(
-            // Band 0 (ambient fill)
             0.92f, 0.88f, 0.96f,
-            // Band 1 (soft directional tint)
             0.22f, 0.18f, 0.25f,
             0.28f, 0.25f, 0.30f,
             0.30f, 0.28f, 0.34f,
-            // Band 2 (subtle specular contrast)
             0.12f, 0.10f, 0.14f,
             0.08f, 0.08f, 0.10f,
             0.10f, 0.09f, 0.12f,
@@ -201,7 +194,7 @@ fun BoosterPack3DViewer(
         Environment(indirectLight = studioIndirectLight, skybox = null)
     }
 
-    // Load ONLY the currently visible pack's .glb asset
+    // Load ONLY the currently visible pack's .glb asset and hide placeholder Card1/Card2/Card3 nodes
     val modelNode = remember(engine, modelLoader, assetPath) {
         val instance = runCatching {
             modelLoader.createModelInstance(assetFileLocation = assetPath)
@@ -211,53 +204,35 @@ fun BoosterPack3DViewer(
 
         instance?.let { mi ->
             resolveAnimationMetadata(mi, controller)
+            hidePlaceholderCardNodes(engine, mi)
             ModelNode(
                 modelInstance = mi,
                 autoAnimate = false,
-                scaleToUnits = 1.45f,
+                scaleToUnits = 1.38f,
                 centerOrigin = Position(0f, 0f, 0f)
             )
         }
     }
 
-    // Bind real pulled card textures onto nodes Card1, Card2, Card3 when opening
-    DisposableEffect(modelNode, pulledCardArtResIds) {
-        val boundCards = if (modelNode != null && pulledCardArtResIds.isNotEmpty()) {
-            applyPulledCardTextures(
-                context = context,
-                engine = engine,
-                modelInstance = modelNode.modelInstance,
-                cardArtResIds = pulledCardArtResIds
-            )
-        } else {
-            emptyList()
-        }
-
-        onDispose {
-            boundCards.forEach { res ->
-                runCatching { engine.destroyMaterialInstance(res.materialInstance) }
-                runCatching { engine.destroyTexture(res.texture) }
-            }
-        }
-    }
-
-    // Switch animation mode when playRipOpen triggers
-    LaunchedEffect(playRipOpen, modelNode) {
-        if (playRipOpen && modelNode != null) {
+    // Sync ViewModel ripState -> animation controller (handles rotation / accessibility "Open pack" button)
+    LaunchedEffect(enableTopSwipeRip, ripState, modelNode) {
+        if (!enableTopSwipeRip || modelNode == null) return@LaunchedEffect
+        if (ripState == PackRipState.OPENED &&
+            controller.mode != PackAnimMode.RIP_COMMITTED &&
+            controller.mode != PackAnimMode.RIP_FINISHED
+        ) {
             controller.yawDegrees = 0f
             controller.yawVelocityDegPerSec = 0f
-            controller.animTimeSec = 0f
-            controller.ripHeldNotified = false
-            controller.mode = PackAnimMode.RIP_OPEN
-        } else if (!playRipOpen) {
-            controller.mode = PackAnimMode.IDLE
-            controller.animTimeSec = 0f
-            controller.ripHeldNotified = false
+            controller.animTimeSec = controller.scrubTimeSec.coerceIn(RIP_SCRUB_START_SEC, RIP_SCRUB_END_SEC)
+            controller.ripFinishedNotified = false
+            controller.mode = PackAnimMode.RIP_COMMITTED
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            HexDeckAudioManager.playPackRip()
         }
     }
 
     val cameraNode = rememberCameraNode(engine) {
-        position = Position(x = 0f, y = 0.04f, z = if (playRipOpen) 2.75f else 2.25f)
+        position = Position(x = 0f, y = 0.04f, z = if (enableTopSwipeRip) 2.65f else 2.30f)
         lookAt(Position(0f, 0f, 0f))
     }
 
@@ -277,28 +252,57 @@ fun BoosterPack3DViewer(
 
     Box(
         modifier = modifier
-            .pointerInput(playRipOpen, assetPath) {
+            .pointerInput(enableTopSwipeRip, assetPath) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Once committed to OPENED, ignore further tear/rotate gestures
+                    if (enableTopSwipeRip && (
+                            latestRipState == PackRipState.OPENED ||
+                                controller.mode == PackAnimMode.RIP_COMMITTED ||
+                                controller.mode == PackAnimMode.RIP_FINISHED
+                            )
+                    ) {
+                        return@awaitEachGesture
+                    }
+
+                    val startedInTopStrip = enableTopSwipeRip && down.position.y <= size.height * 0.25f
                     var totalDx = 0f
                     var totalDy = 0f
                     var draggedHorizontally = false
                     var lastTimeMs = down.uptimeMillis
-                    controller.isDragging = false
+                    var currentRipProgress = 0f
+                    controller.isDraggingRotation = false
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
-                            controller.isDragging = false
-                            val totalDist = hypot(totalDx, totalDy)
-                            if (!draggedHorizontally && totalDist < touchSlop) {
-                                // Tap: play "Spin" once when idling
-                                if (!playRipOpen && controller.mode == PackAnimMode.IDLE) {
-                                    controller.mode = PackAnimMode.SPIN_ONCE
-                                    controller.animTimeSec = 0f
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            controller.isDraggingRotation = false
+                            if (startedInTopStrip && draggedHorizontally) {
+                                if (currentRipProgress >= RIP_COMMIT_THRESHOLD) {
+                                    // Commit rip at >= 60%: play from current time to 2.2s once (cannot be undone)
+                                    controller.yawDegrees = 0f
+                                    controller.yawVelocityDegPerSec = 0f
+                                    controller.animTimeSec = controller.scrubTimeSec
+                                    controller.ripFinishedNotified = false
+                                    controller.mode = PackAnimMode.RIP_COMMITTED
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    HexDeckAudioManager.playPackRip()
+                                    latestOnRipStateChange?.invoke(PackRipState.OPENED)
+                                } else {
+                                    // Below 60%: ease back to sealed
+                                    controller.mode = PackAnimMode.TEARING_EASE_BACK
+                                }
+                            } else {
+                                val totalDist = hypot(totalDx, totalDy)
+                                if (!draggedHorizontally && totalDist < touchSlop) {
+                                    // Tap while sealed/preview: play "Spin" once
+                                    if (controller.mode == PackAnimMode.IDLE) {
+                                        controller.mode = PackAnimMode.SPIN_ONCE
+                                        controller.animTimeSec = 0f
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                             }
                             break
@@ -310,20 +314,36 @@ fun BoosterPack3DViewer(
 
                         if (!draggedHorizontally && abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.15f) {
                             draggedHorizontally = true
-                            controller.isDragging = true
+                            if (startedInTopStrip) {
+                                controller.yawDegrees = 0f
+                                controller.yawVelocityDegPerSec = 0f
+                                controller.mode = PackAnimMode.TEARING_SCRUB
+                                latestOnRipStateChange?.invoke(PackRipState.TEARING)
+                            } else {
+                                controller.isDraggingRotation = true
+                            }
                         }
 
                         if (draggedHorizontally) {
                             change.consume()
-                            val nowMs = change.uptimeMillis
-                            val dtSec = ((nowMs - lastTimeMs).coerceAtLeast(1L)) / 1000f
-                            lastTimeMs = nowMs
+                            if (startedInTopStrip) {
+                                // Progress = horizontal drag distance / 70% of pack width (either direction)
+                                val effectiveWidth = (size.width * 0.70f).coerceAtLeast(1f)
+                                currentRipProgress = (abs(totalDx) / effectiveWidth).coerceIn(0f, 1f)
+                                controller.scrubTimeSec =
+                                    RIP_SCRUB_START_SEC + currentRipProgress * (RIP_SCRUB_END_SEC - RIP_SCRUB_START_SEC)
+                            } else {
+                                // Dragging below the top 25% rotates the pack with momentum
+                                val nowMs = change.uptimeMillis
+                                val dtSec = ((nowMs - lastTimeMs).coerceAtLeast(1L)) / 1000f
+                                lastTimeMs = nowMs
 
-                            val deltaDeg = delta.x * 0.42f
-                            controller.yawDegrees = (controller.yawDegrees + deltaDeg) % 360f
-                            val instantVel = (deltaDeg / dtSec).coerceIn(-720f, 720f)
-                            controller.yawVelocityDegPerSec =
-                                controller.yawVelocityDegPerSec * 0.45f + instantVel * 0.55f
+                                val deltaDeg = delta.x * 0.42f
+                                controller.yawDegrees = (controller.yawDegrees + deltaDeg) % 360f
+                                val instantVel = (deltaDeg / dtSec).coerceIn(-720f, 720f)
+                                controller.yawVelocityDegPerSec =
+                                    controller.yawVelocityDegPerSec * 0.45f + instantVel * 0.55f
+                            }
                         }
                     }
                 }
@@ -346,6 +366,11 @@ fun BoosterPack3DViewer(
                 } else {
                     setZOrderMediaOverlay(true)
                 }
+                view.blendMode = View.BlendMode.TRANSLUCENT
+                renderer.clearOptions = renderer.clearOptions.apply {
+                    clear = true
+                    clearColor = floatArrayOf(0f, 0f, 0f, 0f)
+                }
             },
             onFrame = { frameTimeNanos ->
                 val node = modelNode ?: return@Scene
@@ -356,8 +381,13 @@ fun BoosterPack3DViewer(
                 }
                 controller.lastFrameNanos = frameTimeNanos
 
-                // Momentum rotation decay after sideways drag
-                if (!controller.isDragging && abs(controller.yawVelocityDegPerSec) > 0.5f) {
+                // Momentum rotation decay after sideways drag (only while sealed/preview)
+                if (!controller.isDraggingRotation &&
+                    controller.mode != PackAnimMode.TEARING_SCRUB &&
+                    controller.mode != PackAnimMode.RIP_COMMITTED &&
+                    controller.mode != PackAnimMode.RIP_FINISHED &&
+                    abs(controller.yawVelocityDegPerSec) > 0.5f
+                ) {
                     controller.yawDegrees = (controller.yawDegrees + controller.yawVelocityDegPerSec * dt) % 360f
                     controller.yawVelocityDegPerSec *= exp(-4.2f * dt)
                     if (abs(controller.yawVelocityDegPerSec) <= 0.5f) {
@@ -366,7 +396,6 @@ fun BoosterPack3DViewer(
                 }
                 node.rotation = Rotation(x = 0f, y = controller.yawDegrees, z = 0f)
 
-                // Drive glTF animations explicitly: Idle loop, Spin once, or RipOpen once + hold last frame
                 val animator = node.modelInstance.animator
                 if (animator.animationCount > 0) {
                     when (controller.mode) {
@@ -386,23 +415,43 @@ fun BoosterPack3DViewer(
                                 animator.applyAnimation(controller.spinIdx, controller.animTimeSec)
                             }
                         }
-                        PackAnimMode.RIP_OPEN -> {
-                            val dur = controller.ripDuration.coerceAtLeast(0.1f)
+                        PackAnimMode.TEARING_SCRUB -> {
+                            // Manually scrub RipOpen between 0.55s and 0.80s
+                            animator.applyAnimation(controller.ripIdx, controller.scrubTimeSec)
+                        }
+                        PackAnimMode.TEARING_EASE_BACK -> {
+                            // Smoothly ease back to sealed (0.55s -> 0s) then resume Idle
+                            controller.scrubTimeSec = (controller.scrubTimeSec - dt * 1.4f).coerceAtLeast(0f)
+                            if (controller.scrubTimeSec <= 0.001f) {
+                                controller.scrubTimeSec = RIP_SCRUB_START_SEC
+                                controller.animTimeSec = 0f
+                                controller.mode = PackAnimMode.IDLE
+                                animator.applyAnimation(controller.idleIdx, 0f)
+                                latestOnRipStateChange?.invoke(PackRipState.SEALED)
+                            } else {
+                                animator.applyAnimation(controller.ripIdx, controller.scrubTimeSec)
+                            }
+                        }
+                        PackAnimMode.RIP_COMMITTED -> {
+                            // Clamp to (duration - 0.001f) because Filament's Animator wraps fmod(duration, duration) == 0s!
+                            val endTime = (controller.ripDuration - 0.001f).coerceAtLeast(0.1f)
                             controller.animTimeSec += dt
-                            if (controller.animTimeSec >= dur) {
-                                controller.animTimeSec = dur
-                                controller.mode = PackAnimMode.RIP_HELD
-                                animator.applyAnimation(controller.ripIdx, dur)
-                                if (!controller.ripHeldNotified) {
-                                    controller.ripHeldNotified = true
-                                    latestOnRipHeld?.invoke()
+                            if (controller.animTimeSec >= endTime) {
+                                controller.animTimeSec = endTime
+                                controller.mode = PackAnimMode.RIP_FINISHED
+                                animator.applyAnimation(controller.ripIdx, endTime)
+                                if (!controller.ripFinishedNotified) {
+                                    controller.ripFinishedNotified = true
+                                    latestOnRipComplete?.invoke()
                                 }
                             } else {
                                 animator.applyAnimation(controller.ripIdx, controller.animTimeSec)
                             }
                         }
-                        PackAnimMode.RIP_HELD -> {
-                            animator.applyAnimation(controller.ripIdx, controller.ripDuration)
+                        PackAnimMode.RIP_FINISHED -> {
+                            // Hold final frame forever — never wrap back to sealed pack
+                            val endTime = (controller.ripDuration - 0.001f).coerceAtLeast(0.1f)
+                            animator.applyAnimation(controller.ripIdx, endTime)
                         }
                     }
                     animator.updateBoneMatrices()
@@ -413,45 +462,23 @@ fun BoosterPack3DViewer(
 }
 
 /**
- * Full-screen 3D pack opening experience powered by SceneView / Filament.
- * Plays "RipOpen" once using the pack's own `.glb` asset with real pulled cards mapped onto
- * nodes Card1, Card2, and Card3, holds the final frame briefly, then transitions to the full
- * pulled-cards reveal grid (including any further cards beyond 3).
+ * Full-screen interactive 3D pack opening screen powered by SceneView / Filament.
+ *
+ * - SEALED: loops "Idle", shows "Swipe across the top to rip open", dragging below top 25% rotates.
+ * - TEARING: horizontal drag across the top 25% scrubs "RipOpen" between 0.55s and 0.80s.
+ * - OPENED: commits at >= 60% (or via accessibility "Open pack" button), plays "RipOpen" to 2.2s once,
+ *   never shows the sealed pack again, and transitions straight to the existing "Tap Cards to Reveal" screen.
  */
 @Composable
 fun PackRip3DScreen(
     tier: PackTier,
-    pulls: List<PulledCard>,
+    ripState: PackRipState,
+    onRipStateChange: (PackRipState) -> Unit,
     onRipFinished: () -> Unit,
     customTitle: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val haptics = LocalHapticFeedback.current
-    var ripHeld by remember(pulls) { mutableStateOf(false) }
-    var finished by remember(pulls) { mutableStateOf(false) }
-
-    // Map the first 3 real pulled cards onto nodes Card1, Card2, Card3;
-    // all pulled cards (including any further cards beyond 3) are shown afterwards in PackRevealGridView.
-    val cardArtResIds = remember(pulls) {
-        pulls.take(3).map { it.card.artResId }
-    }
-
-    LaunchedEffect(pulls) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        HexDeckAudioManager.playPackRip()
-    }
-
-    // Hold the final frame briefly so the player sees the cards emerge from the pack,
-    // then transition automatically to the full pulled-cards reveal view.
-    LaunchedEffect(ripHeld) {
-        if (ripHeld && !finished) {
-            delay(1300L)
-            if (!finished) {
-                finished = true
-                onRipFinished()
-            }
-        }
-    }
+    val latestOnRipFinished by rememberUpdatedState(onRipFinished)
 
     Box(
         modifier = modifier
@@ -468,7 +495,7 @@ fun PackRip3DScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -484,56 +511,51 @@ fun PackRip3DScreen(
                     letterSpacing = 1.6.sp
                 )
                 Text(
-                    text = if (ripHeld) "${pulls.size} Cards Unsealed" else "Unsealing Foil Pack...",
+                    text = when (ripState) {
+                        PackRipState.SEALED -> "Swipe across the top to rip open"
+                        PackRipState.TEARING -> "Keep swiping to tear open..."
+                        PackRipState.OPENED -> "Opening pack..."
+                    },
                     color = Color.White,
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
-                Text(
-                    text = when {
-                        !ripHeld -> "Watch the cards emerge"
-                        pulls.size > 3 -> "Showing 3 of ${pulls.size} · Tap below to reveal all cards"
-                        else -> "Drag sideways to inspect or tap below"
-                    },
-                    color = TextSecondary,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center
-                )
+                if (ripState == PackRipState.SEALED) {
+                    Text(
+                        text = "Drag below to rotate · Tap to spin",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
 
             BoosterPack3DViewer(
                 packId = tier.id,
                 fallbackArtResId = tier.artResId ?: R.drawable.pack_standard_crypt,
-                pulledCardArtResIds = cardArtResIds,
-                playRipOpen = true,
-                zOrderOnTop = false,
-                onRipAnimationHeld = { ripHeld = true },
+                enableTopSwipeRip = true,
+                ripState = ripState,
+                onRipStateChange = onRipStateChange,
+                onRipComplete = { latestOnRipFinished() },
+                zOrderOnTop = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(vertical = 8.dp)
-                    .clip(RoundedCornerShape(24.dp))
             )
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(52.dp),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.animation.AnimatedVisibility(visible = ripHeld, enter = fadeIn()) {
-                    GlassPrimaryButton(
-                        text = if (pulls.size > 3) "Reveal all ${pulls.size} cards" else "Reveal pulled cards",
-                        onClick = {
-                            if (!finished) {
-                                finished = true
-                                onRipFinished()
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pack_rip_reveal_continue")
+                if (ripState != PackRipState.OPENED) {
+                    GlassCapsuleButton(
+                        text = "Open pack",
+                        onClick = { onRipStateChange(PackRipState.OPENED) },
+                        modifier = Modifier.testTag("pack_rip_accessibility_open")
                     )
                 }
             }
@@ -567,98 +589,22 @@ private fun resolveAnimationMetadata(
     }
 }
 
-private fun applyPulledCardTextures(
-    context: Context,
+/**
+ * Hides the 3D placeholder Card1, Card2, and Card3 renderables completely via layer mask 0
+ * (which persists even as Animator.updateBoneMatrices() updates node transforms).
+ */
+private fun hidePlaceholderCardNodes(
     engine: Engine,
-    modelInstance: ModelInstance,
-    cardArtResIds: List<Int?>
-): List<BoundCardTexture> {
-    val bound = mutableListOf<BoundCardTexture>()
+    modelInstance: ModelInstance
+) {
     val asset = modelInstance.asset
     val renderableManager = engine.renderableManager
-    val sampler = TextureSampler(
-        TextureSampler.MinFilter.LINEAR,
-        TextureSampler.MagFilter.LINEAR,
-        TextureSampler.WrapMode.CLAMP_TO_EDGE
-    )
-
-    val nodeNames = listOf("Card1", "Card2", "Card3")
-    nodeNames.forEachIndexed { index, nodeName ->
-        val resId = cardArtResIds.getOrNull(index) ?: return@forEachIndexed
+    for (nodeName in listOf("Card1", "Card2", "Card3")) {
         val entity = asset.getFirstEntityByName(nodeName)
-        if (entity == 0) {
-            Log.w(TAG, "GLB node '$nodeName' not found")
-            return@forEachIndexed
+        if (entity == 0) continue
+        val ri = renderableManager.getInstance(entity)
+        if (ri != 0) {
+            renderableManager.setLayerMask(ri, 0xFF, 0x00)
         }
-        val renderableInstance = renderableManager.getInstance(entity)
-        if (renderableInstance == 0) {
-            Log.w(TAG, "GLB node '$nodeName' has no renderable component")
-            return@forEachIndexed
-        }
-
-        val bitmap = decodeTextureBitmap(context, resId, maxWidthPx = 512) ?: return@forEachIndexed
-        try {
-            val texture = Texture.Builder()
-                .width(bitmap.width)
-                .height(bitmap.height)
-                .levels(1)
-                .sampler(Texture.Sampler.SAMPLER_2D)
-                .format(Texture.InternalFormat.SRGB8_A8)
-                .build(engine)
-            TextureHelper.setBitmap(engine, texture, 0, bitmap)
-
-            val existingMaterial = renderableManager.getMaterialInstanceAt(renderableInstance, 0)
-            val distinctMaterial = MaterialInstance.duplicate(existingMaterial, "${nodeName}_card_mat")
-            distinctMaterial.setParameter("baseColorMap", texture, sampler)
-            renderableManager.setMaterialInstanceAt(renderableInstance, 0, distinctMaterial)
-
-            bound.add(BoundCardTexture(texture = texture, materialInstance = distinctMaterial))
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed to bind card texture to $nodeName", t)
-        } finally {
-            if (!bitmap.isRecycled) {
-                bitmap.recycle()
-            }
-        }
-    }
-    return bound
-}
-
-private fun decodeTextureBitmap(
-    context: Context,
-    @DrawableRes resId: Int,
-    maxWidthPx: Int
-): Bitmap? {
-    val resources = context.resources
-    val boundsOpts = BitmapFactory.Options().apply {
-        inJustDecodeBounds = true
-        inScaled = false
-    }
-    BitmapFactory.decodeResource(resources, resId, boundsOpts)
-    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
-
-    var sampleSize = 1
-    while (boundsOpts.outWidth / (sampleSize * 2) >= maxWidthPx) {
-        sampleSize *= 2
-    }
-
-    val decodeOpts = BitmapFactory.Options().apply {
-        inSampleSize = sampleSize
-        inScaled = false
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-    }
-    val raw = runCatching {
-        BitmapFactory.decodeResource(resources, resId, decodeOpts)
-    }.getOrNull() ?: return null
-
-    return if (raw.width > maxWidthPx) {
-        val targetHeight = (raw.height.toFloat() * maxWidthPx / raw.width.toFloat())
-            .toInt()
-            .coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(raw, maxWidthPx, targetHeight, true)
-        if (scaled != raw) raw.recycle()
-        scaled
-    } else {
-        raw
     }
 }

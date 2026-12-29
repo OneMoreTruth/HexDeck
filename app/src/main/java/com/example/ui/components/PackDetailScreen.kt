@@ -113,12 +113,11 @@ fun PackDetailScreen(
             BoosterPack3DViewer(
                 packId = tier.id,
                 fallbackArtResId = artRes,
-                playRipOpen = false,
+                enableTopSwipeRip = false,
                 zOrderOnTop = true,
                 modifier = Modifier
                     .fillMaxWidth(0.84f)
-                    .height(320.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .height(340.dp)
                     .testTag("pack_3d_preview_${tier.id}")
             )
 

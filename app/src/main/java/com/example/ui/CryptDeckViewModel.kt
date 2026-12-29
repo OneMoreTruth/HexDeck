@@ -55,13 +55,20 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class PackRipState {
+    SEALED,
+    TEARING,
+    OPENED
+}
+
 sealed interface PackStage {
     data object Idle : PackStage
     data class SealedReady(
         val tier: PackTier,
         val pulls: List<PulledCard>,
         val isFreePack: Boolean = false,
-        val isTimedFreePack: Boolean = false
+        val isTimedFreePack: Boolean = false,
+        val ripState: PackRipState = PackRipState.SEALED
     ) : PackStage
     data class Revealing(
         val tier: PackTier,
@@ -542,6 +549,21 @@ class CryptDeckViewModel(
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Unable to open pack.")
                 }
+        }
+    }
+
+    fun setPackRipState(newState: PackRipState) {
+        _packStage.update { stage ->
+            if (stage is PackStage.SealedReady) {
+                // Once OPENED, ripping cannot be undone back to SEALED or TEARING
+                if (stage.ripState == PackRipState.OPENED && newState != PackRipState.OPENED) {
+                    stage
+                } else {
+                    stage.copy(ripState = newState)
+                }
+            } else {
+                stage
+            }
         }
     }
 
