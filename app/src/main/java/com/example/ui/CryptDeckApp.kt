@@ -7,8 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +51,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +105,6 @@ import com.example.ui.theme.GlassCanvas
 import com.example.ui.theme.GlassFallback
 import com.example.ui.theme.RingCollectionColor
 import com.example.ui.theme.TextSecondary
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
@@ -447,16 +445,18 @@ fun CryptDeckApp(
         viewModel.selectTab(BottomTab.PROFILE)
     }
 
-    // Legacy sheet host kept wired until Step 8 finishes migrating remaining modal sheets
-    val legacyBackdrop = rememberLayerBackdrop()
     val sheetHostState = remember { LiquidGlassSheetHostState() }
+    val setBackdropOverride: (Int?) -> Unit = remember {
+        { resId -> backdropOverrideResId = resId }
+    }
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     CompositionLocalProvider(
         LocalHazeState provides hazeState,
         LocalGlassTint provides glassTint,
         LocalGlassTintSetter provides updateGlassTint,
         LocalReduceMotion provides reduceMotion,
-        LocalBackdropOverride provides { resId -> backdropOverrideResId = resId },
+        LocalBackdropOverride provides setBackdropOverride,
         LocalLiquidGlassSheetHost provides sheetHostState
     ) {
         // Strict sibling layout: Box { Backdrop; screen content; banners; GlassTabBar; overlays }
@@ -480,13 +480,8 @@ fun CryptDeckApp(
                     .widthIn(max = 720.dp)
                     .fillMaxSize()
             ) {
-                Crossfade(
-                    targetState = activeDestination,
-                    animationSpec = if (reduceMotion) snap() else tween(110),
-                    label = "liquid_destinations",
-                    modifier = Modifier.fillMaxSize()
-                ) { destination ->
-                    when (destination) {
+                saveableStateHolder.SaveableStateProvider(key = activeDestination) {
+                    when (activeDestination) {
                         ActiveLiquidDestination.HOME -> HomeScreen(
                             player = player,
                             catalog = catalog,
@@ -813,7 +808,6 @@ fun CryptDeckApp(
 
             if (showHomeChallengesSheet && !isPackOverlayOpen) {
                 ChallengesBottomSheet(
-                    backdrop = legacyBackdrop,
                     challenges = progressionChallenges,
                     onClaimChallenge = viewModel::claimChallenge,
                     onDismiss = { showHomeChallengesSheet = false }
@@ -823,7 +817,6 @@ fun CryptDeckApp(
             val pendingLevelUp = levelUpEvent
             if (pendingLevelUp != null && !isPackOverlayOpen && !showTutorial) {
                 LevelUpCelebrationSheet(
-                    backdrop = legacyBackdrop,
                     outcome = pendingLevelUp,
                     onDismiss = viewModel::dismissLevelUpEvent
                 )

@@ -118,9 +118,11 @@ fun FeaturedPackCard(
                     .background(HexBackground)
                     .border(1.dp, TarnishedGold.copy(alpha = 0.55f), RoundedCornerShape(HexDeckTokens.TileCorner))
             ) {
-                Image(
-                    painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
+                FastDrawableImage(
+                    resId = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID,
                     contentDescription = tier.title,
+                    maxWidthPx = 480,
+                    preferRgb565 = false,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )

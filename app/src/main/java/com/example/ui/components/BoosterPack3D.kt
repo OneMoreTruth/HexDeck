@@ -847,9 +847,11 @@ fun TornTopStrip3D(
             }
             .clip(stripShape)
     ) {
-        Image(
-            painter = painterResource(id = artResId),
+        FastDrawableImage(
+            resId = artResId,
             contentDescription = null,
+            maxWidthPx = 720,
+            preferRgb565 = false,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )

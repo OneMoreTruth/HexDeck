@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import com.example.ui.components.FastDrawableImage
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -431,9 +432,11 @@ private fun TiltedHorrorCardGrid(modifier: Modifier = Modifier) {
                                 .background(HexSurface)
                                 .border(1.dp, AntiqueBorder.copy(alpha = 0.7f), RoundedCornerShape(HexDeckTokens.TileCorner))
                         ) {
-                            Image(
-                                painter = painterResource(id = resId),
+                            FastDrawableImage(
+                                resId = resId,
                                 contentDescription = null,
+                                maxWidthPx = 320,
+                                preferRgb565 = true,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )

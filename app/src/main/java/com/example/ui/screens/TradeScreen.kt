@@ -106,8 +106,6 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.ZincBorder
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun TradeScreen(
@@ -151,7 +149,6 @@ fun TradeScreen(
     var confirmAcceptListing by remember { mutableStateOf<TradeListing?>(null) }
     var confirmDeclineListing by remember { mutableStateOf<TradeListing?>(null) }
     var showFriends by remember { mutableStateOf(false) }
-    val tradeBackdrop = rememberLayerBackdrop()
 
     LaunchedEffect(tradeDraft) {
         if (tradeDraft != null) {
@@ -509,7 +506,6 @@ fun TradeScreen(
             val isUnfair = !pending.isCardRequest && wanted != null && offered != null && offered.rarity != wanted.rarity
 
             LiquidGlassBottomSheet(
-                backdrop = tradeBackdrop,
                 title = if (pending.isCardRequest) "Fulfill Card Request" else "Confirm Exchange",
                 subtitle = "Friend trade with ${pending.sellerName}",
                 onDismiss = { confirmAcceptListing = null }
@@ -566,7 +562,6 @@ fun TradeScreen(
             val wanted = declining.wantedCardId?.let { catalogById[it] }
             val offered = if (declining.isCardRequest) null else catalogById[declining.offeredCardId]
             LiquidGlassBottomSheet(
-                backdrop = tradeBackdrop,
                 title = "Refuse Trade",
                 subtitle = "From ${declining.sellerName}",
                 onDismiss = { confirmDeclineListing = null }

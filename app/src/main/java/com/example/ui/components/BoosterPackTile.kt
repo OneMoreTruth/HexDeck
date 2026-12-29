@@ -168,9 +168,11 @@ fun BoosterPackTile(
                 )
                 .padding(4.dp)
         ) {
-            Image(
-                painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
+            FastDrawableImage(
+                resId = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID,
                 contentDescription = tier.title,
+                maxWidthPx = 440,
+                preferRgb565 = false,
                 contentScale = ContentScale.Fit,
                 alpha = if (canAfford || tier.isGemsOnly) 1f else 0.76f,
                 modifier = Modifier

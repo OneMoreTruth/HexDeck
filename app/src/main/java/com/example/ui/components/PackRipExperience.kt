@@ -617,9 +617,11 @@ fun InteractivePackRipView(
                                     }
                                 }
                         ) {
-                            Image(
-                                painter = painterResource(id = packArtRes),
+                            FastDrawableImage(
+                                resId = packArtRes,
                                 contentDescription = "HexDeck 3D Booster Pack",
+                                maxWidthPx = 720,
+                                preferRgb565 = false,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )

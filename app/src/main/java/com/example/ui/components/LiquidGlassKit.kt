@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,6 +109,8 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 val LocalHazeState = compositionLocalOf<HazeState> {
     error("LocalHazeState not provided")
@@ -254,12 +257,43 @@ private val DefaultGlassBorderBrush = Brush.verticalGradient(
     listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))
 )
 
+private val GlassFillBrushCache = ConcurrentHashMap<Long, Brush>()
+private val GlassBaseDark = Color(0xFF1A1018)
+
+private fun cachedGlassFillBrush(tint: Float, tintColor: Color): Brush {
+    val quantizedTint = (tint * 100f).roundToInt().coerceIn(0, 100)
+    val cacheKey = (tintColor.value.toLong() shl 8) xor quantizedTint.toLong()
+    return GlassFillBrushCache.getOrPut(cacheKey) {
+        val isCustomDarkTint = tintColor != Color.White
+        val base = GlassBaseDark.copy(alpha = if (isCustomDarkTint) 0.18f else 0.24f)
+        if (isCustomDarkTint) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    tintColor.copy(alpha = (tint * 1.05f).coerceIn(0f, 0.94f)).compositeOver(base),
+                    tintColor.copy(alpha = (tint * 0.92f).coerceIn(0f, 0.90f)).compositeOver(base)
+                )
+            )
+        } else {
+            val topAlpha = (tint * 1.32f).coerceIn(0.05f, 0.52f)
+            val midAlpha = tint.coerceIn(0.04f, 0.42f)
+            val bottomAlpha = (tint * 0.78f).coerceIn(0.03f, 0.36f)
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = topAlpha).compositeOver(base),
+                    Color.White.copy(alpha = midAlpha).compositeOver(base),
+                    Color.White.copy(alpha = bottomAlpha).compositeOver(base)
+                )
+            )
+        }
+    }
+}
+
 /**
  * High-performance Liquid Glass surface modifier.
  * Because the screen backdrop behind all content is already pre-blurred, rendering a
- * layered translucent frosted veil + top specular sheen + bright top-edge gradient border
- * preserves the exact Liquid Glass look & live tint slider (4%-40%) with ZERO per-frame
- * RenderEffect blur overdraw during scrolling.
+ * single pre-composited frosted gradient + bright top-edge border preserves the exact
+ * Liquid Glass look & live tint slider (4%-40%) with ZERO per-frame RenderEffect blur
+ * overdraw and zero per-recomposition Brush allocations.
  */
 fun Modifier.glass(
     haze: HazeState,
@@ -268,28 +302,8 @@ fun Modifier.glass(
     tintColor: Color = Color.White,
     borderBrush: Brush = DefaultGlassBorderBrush
 ): Modifier {
-    val isCustomDarkTint = tintColor != Color.White
-    val fillBrush = if (isCustomDarkTint) {
-        Brush.verticalGradient(
-            colors = listOf(
-                tintColor.copy(alpha = (tint * 1.05f).coerceIn(0f, 0.94f)),
-                tintColor.copy(alpha = (tint * 0.92f).coerceIn(0f, 0.90f))
-            )
-        )
-    } else {
-        val topAlpha = (tint * 1.32f).coerceIn(0.05f, 0.52f)
-        val midAlpha = tint.coerceIn(0.04f, 0.42f)
-        val bottomAlpha = (tint * 0.78f).coerceIn(0.03f, 0.36f)
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = topAlpha),
-                Color.White.copy(alpha = midAlpha),
-                Color.White.copy(alpha = bottomAlpha)
-            )
-        )
-    }
+    val fillBrush = cachedGlassFillBrush(tint, tintColor)
     return clip(shape)
-        .background(Color(0xFF1A1018).copy(alpha = if (isCustomDarkTint) 0.18f else 0.24f), shape)
         .background(fillBrush, shape)
         .border(1.dp, borderBrush, shape)
 }
@@ -302,9 +316,7 @@ fun Modifier.liquidGlass(
     shape: Shape = RoundedCornerShape(28.dp),
     tintOverride: Float? = null,
     tintColor: Color = Color.White,
-    borderBrush: Brush = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))
-    )
+    borderBrush: Brush = DefaultGlassBorderBrush
 ): Modifier {
     val haze = LocalHazeState.current
     val tint = tintOverride ?: LocalGlassTint.current
@@ -1118,9 +1130,13 @@ fun GlassCardTile(
 ) {
     val rarityColor = card.rarity.color
     val artRes = card.artResId
-    val fallbackBrush = remember(rarityColor) {
+    val contentAlpha = if (isOwned) 1f else 0.35f
+    val fallbackBrush = remember(rarityColor, isOwned) {
         Brush.linearGradient(
-            colors = listOf(rarityColor.copy(alpha = 0.65f), Color(0xFF120A12))
+            colors = listOf(
+                rarityColor.copy(alpha = 0.65f * contentAlpha),
+                Color(0xFF120A12).copy(alpha = contentAlpha)
+            )
         )
     }
 
@@ -1128,12 +1144,11 @@ fun GlassCardTile(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(5f / 7f)
-            .alpha(if (isOwned) 1f else 0.35f)
             .then(
                 if (isPicked) {
                     Modifier.border(3.dp, Color.White, GlassCardShape)
                 } else {
-                    Modifier.border(1.5.dp, rarityColor, GlassCardShape)
+                    Modifier.border(1.5.dp, rarityColor.copy(alpha = contentAlpha), GlassCardShape)
                 }
             )
             .clip(GlassCardShape)
@@ -1164,6 +1179,7 @@ fun GlassCardTile(
                 contentDescription = null,
                 maxWidthPx = 320,
                 preferRgb565 = true,
+                alpha = contentAlpha,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1176,7 +1192,7 @@ fun GlassCardTile(
             ) {
                 Text(
                     text = card.name,
-                    color = Color.White,
+                    color = Color.White.copy(alpha = contentAlpha),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 3,

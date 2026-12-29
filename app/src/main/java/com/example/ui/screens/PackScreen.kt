@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import com.example.ui.components.FastDrawableImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.collectAsState
@@ -264,9 +265,11 @@ private fun PackArtPlaceholder(
             .border(1.dp, accent.copy(alpha = if (isLockedByCoins) 0.25f else 0.7f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
+        FastDrawableImage(
+            resId = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID,
             contentDescription = tier.title,
+            maxWidthPx = 480,
+            preferRgb565 = false,
             contentScale = ContentScale.Crop,
             alpha = if (isLockedByCoins) 0.38f else 1f,
             modifier = Modifier.fillMaxSize()

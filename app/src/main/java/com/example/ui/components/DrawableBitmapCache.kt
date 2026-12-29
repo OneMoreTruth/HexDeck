@@ -22,17 +22,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * High-performance asynchronous drawable bitmap & pre-blurred backdrop cache.
  *
  * Prevents UI-thread stalls and OOM/GC thrashing caused by synchronously decoding
- * full-resolution 845x1184 JPEGs (4MB uncompressed each) via painterResource()
+ * full-resolution JPEGs/PNGs (or density-upscaling res/drawable/ assets by 3x-4x)
  * inside LazyVerticalGrid / LazyRow scrolling lists, and eliminates expensive
  * per-frame live GPU RenderEffect.blur(55.dp) passes on the static screen backdrop.
  */
@@ -43,14 +49,13 @@ object DrawableBitmapCache {
 
     private val imageCache = object : LruCache<String, ImageBitmap>(cacheSizeKb) {
         override fun sizeOf(key: String, value: ImageBitmap): Int {
-            // Estimate KB: RGB_565 is ~2B/px, ARGB_8888 is ~4B/px; conservative 3B/px estimate
-            return ((value.width.toLong() * value.height.toLong() * 3L) / 1024L)
-                .toInt()
-                .coerceAtLeast(1)
+            return (value.asAndroidBitmap().allocationByteCount / 1024).coerceAtLeast(1)
         }
     }
 
     private val backdropCache = object : LruCache<Int, ImageBitmap>(16) {}
+    private val inFlightImages = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+    private val inFlightBackdrops = ConcurrentHashMap<Int, CompletableDeferred<ImageBitmap?>>()
 
     fun getCached(@DrawableRes resId: Int, maxWidthPx: Int): ImageBitmap? =
         imageCache.get("$resId:$maxWidthPx")
@@ -67,36 +72,69 @@ object DrawableBitmapCache {
         val key = "$resId:$maxWidthPx"
         imageCache.get(key)?.let { return it }
 
-        return withContext(Dispatchers.IO) {
-            imageCache.get(key)?.let { return@withContext it }
-            val resources = context.resources
-            val boundsOpts = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            BitmapFactory.decodeResource(resources, resId, boundsOpts)
-            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
-                return@withContext null
-            }
+        val newDeferred = CompletableDeferred<ImageBitmap?>()
+        val existing = inFlightImages.putIfAbsent(key, newDeferred)
+        if (existing != null) {
+            return existing.await()
+        }
 
-            val sampleSize = calculateInSampleSize(boundsOpts.outWidth, maxWidthPx)
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
-                inDither = false
+        try {
+            val result = withContext(Dispatchers.IO) {
+                imageCache.get(key)?.let { return@withContext it }
+                val resources = context.resources
+                val boundsOpts = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                    inScaled = false
+                }
+                BitmapFactory.decodeResource(resources, resId, boundsOpts)
+                if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                    return@withContext null
+                }
+
+                val sampleSize = calculateInSampleSize(boundsOpts.outWidth, maxWidthPx)
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inScaled = false
+                    inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+                    inDither = false
+                }
+
+                val raw = runCatching {
+                    BitmapFactory.decodeResource(resources, resId, decodeOpts)
+                }.getOrNull() ?: return@withContext null
+
+                val finalBitmap = if (raw.width > maxWidthPx && maxWidthPx > 0) {
+                    val targetHeight = (raw.height.toFloat() * maxWidthPx / raw.width.toFloat())
+                        .toInt()
+                        .coerceAtLeast(1)
+                    val scaled = Bitmap.createScaledBitmap(raw, maxWidthPx, targetHeight, true)
+                    if (scaled != raw) {
+                        raw.recycle()
+                    }
+                    scaled
+                } else {
+                    raw
+                }
+
+                val imageBitmap = finalBitmap.asImageBitmap()
+                imageCache.put(key, imageBitmap)
+                imageBitmap
             }
-
-            val raw = runCatching {
-                BitmapFactory.decodeResource(resources, resId, decodeOpts)
-            }.getOrNull() ?: return@withContext null
-
-            val imageBitmap = raw.asImageBitmap()
-            imageCache.put(key, imageBitmap)
-            imageBitmap
+            newDeferred.complete(result)
+            return result
+        } catch (t: Throwable) {
+            newDeferred.complete(null)
+            throw t
+        } finally {
+            if (!newDeferred.isCompleted) {
+                newDeferred.complete(null)
+            }
+            inFlightImages.remove(key, newDeferred)
         }
     }
 
     /**
-     * Decodes a tiny downsampled copy (~96px wide), applies 2.2x saturation + smooth
+     * Decodes a tiny downsampled copy (~72px wide), applies 2.2x saturation + smooth
      * multi-pass box blur + 35% dark scrim ONCE off the main thread, and caches it.
      * Scaling this tiny blurred bitmap to fill the screen is visually equivalent to a
      * heavy 55dp Gaussian blur while costing <0.2ms per frame with zero RenderEffect lag.
@@ -107,64 +145,90 @@ object DrawableBitmapCache {
     ): ImageBitmap? {
         backdropCache.get(resId)?.let { return it }
 
-        return withContext(Dispatchers.Default) {
-            backdropCache.get(resId)?.let { return@withContext it }
-            val resources = context.resources
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeResource(resources, resId, boundsOpts)
-            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
-                return@withContext null
-            }
+        val newDeferred = CompletableDeferred<ImageBitmap?>()
+        val existing = inFlightBackdrops.putIfAbsent(resId, newDeferred)
+        if (existing != null) {
+            return existing.await()
+        }
 
-            val targetWidth = 72
-            val sampleSize = calculateInSampleSize(boundsOpts.outWidth, targetWidth * 2)
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val decoded = runCatching {
-                BitmapFactory.decodeResource(resources, resId, decodeOpts)
-            }.getOrNull() ?: return@withContext null
+        try {
+            val result = withContext(Dispatchers.Default) {
+                backdropCache.get(resId)?.let { return@withContext it }
+                val resources = context.resources
+                val boundsOpts = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                    inScaled = false
+                }
+                BitmapFactory.decodeResource(resources, resId, boundsOpts)
+                if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                    return@withContext null
+                }
 
-            val scaledHeight = (decoded.height.toFloat() / decoded.width.toFloat() * targetWidth)
-                .toInt()
-                .coerceIn(72, 144)
-            val small = Bitmap.createScaledBitmap(decoded, targetWidth, scaledHeight, true)
-            if (small != decoded) decoded.recycle()
+                val targetWidth = 72
+                val sampleSize = calculateInSampleSize(boundsOpts.outWidth, targetWidth * 2)
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inScaled = false
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val decoded = runCatching {
+                    BitmapFactory.decodeResource(resources, resId, decodeOpts)
+                }.getOrNull() ?: return@withContext null
 
-            // Apply 2.2x saturation + 0.65x brightness (matching 35% black scrim) in one paint pass
-            val saturated = Bitmap.createBitmap(small.width, small.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(saturated)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            val cm = ColorMatrix().apply { setSaturation(2.2f) }
-            val darken = ColorMatrix(
-                floatArrayOf(
-                    0.65f, 0f, 0f, 0f, 0f,
-                    0f, 0.65f, 0f, 0f, 0f,
-                    0f, 0f, 0.65f, 0f, 0f,
-                    0f, 0f, 0f, 1f, 0f
+                val scaledHeight = (decoded.height.toFloat() / decoded.width.toFloat() * targetWidth)
+                    .toInt()
+                    .coerceIn(72, 144)
+                val small = Bitmap.createScaledBitmap(decoded, targetWidth, scaledHeight, true)
+                if (small != decoded) decoded.recycle()
+
+                // Apply 2.2x saturation + 0.65x brightness (matching 35% black scrim) in one paint pass
+                val saturated = Bitmap.createBitmap(small.width, small.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(saturated)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                val cm = ColorMatrix().apply { setSaturation(2.2f) }
+                val darken = ColorMatrix(
+                    floatArrayOf(
+                        0.65f, 0f, 0f, 0f, 0f,
+                        0f, 0.65f, 0f, 0f, 0f,
+                        0f, 0f, 0.65f, 0f, 0f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
                 )
-            )
-            cm.postConcat(darken)
-            paint.colorFilter = ColorMatrixColorFilter(cm)
-            canvas.drawBitmap(small, 0f, 0f, paint)
-            small.recycle()
+                cm.postConcat(darken)
+                paint.colorFilter = ColorMatrixColorFilter(cm)
+                canvas.drawBitmap(small, 0f, 0f, paint)
+                small.recycle()
 
-            // Fast 3-pass separable box blur (approximates smooth Gaussian blur) on tiny 72px bitmap (<1ms!)
-            fastBoxBlurInPlace(saturated, radius = 6, passes = 3)
+                // Fast 3-pass separable box blur (approximates smooth Gaussian blur) on tiny 72px bitmap (<1ms!)
+                fastBoxBlurInPlace(saturated, radius = 6, passes = 3)
 
-            val result = saturated.asImageBitmap()
-            backdropCache.put(resId, result)
-            result
+                val imageBitmap = saturated.asImageBitmap()
+                backdropCache.put(resId, imageBitmap)
+                imageBitmap
+            }
+            newDeferred.complete(result)
+            return result
+        } catch (t: Throwable) {
+            newDeferred.complete(null)
+            throw t
+        } finally {
+            if (!newDeferred.isCompleted) {
+                newDeferred.complete(null)
+            }
+            inFlightBackdrops.remove(resId, newDeferred)
         }
     }
 
     suspend fun preloadBackdrops(context: Context, @DrawableRes resIds: List<Int>) {
         withContext(Dispatchers.Default) {
-            resIds.forEach { resId ->
-                if (backdropCache.get(resId) == null) {
-                    loadBlurredBackdrop(context, resId)
-                }
+            coroutineScope {
+                resIds.map { resId ->
+                    async {
+                        if (backdropCache.get(resId) == null) {
+                            loadBlurredBackdrop(context, resId)
+                        }
+                    }
+                }.awaitAll()
             }
         }
     }
@@ -262,7 +326,11 @@ fun FastDrawableImage(
         DrawableBitmapCache.getCached(resId, maxWidthPx)
     }
     val bitmap by produceState(initialValue = initial, key1 = resId, key2 = maxWidthPx) {
-        if (value == null) {
+        val cached = DrawableBitmapCache.getCached(resId, maxWidthPx)
+        if (cached != null) {
+            value = cached
+        } else {
+            value = null
             value = DrawableBitmapCache.loadDrawable(
                 context = context,
                 resId = resId,

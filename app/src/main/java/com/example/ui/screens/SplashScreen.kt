@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import com.example.ui.components.FastDrawableImage
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -119,9 +120,11 @@ fun SplashScreen(
                     .padding(14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.hexdeck_logo),
+                FastDrawableImage(
+                    resId = R.drawable.hexdeck_logo,
                     contentDescription = "HEXDECK Logo",
+                    maxWidthPx = 512,
+                    preferRgb565 = false,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )

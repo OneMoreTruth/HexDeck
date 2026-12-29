@@ -83,7 +83,7 @@ fun SearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var selectedRarity by remember { mutableStateOf<Rarity?>(null) }
 
-    val filteredCards = remember(catalog, query, selectedRarity) {
+    val filteredCards = remember(catalog, collection, query, selectedRarity) {
         val trimmed = query.trim().lowercase()
         catalog.filter { card ->
             val rarityOk = selectedRarity == null || card.rarity == selectedRarity

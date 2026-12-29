@@ -519,7 +519,7 @@ fun HomeProgressionCard(
 
 @Composable
 fun ChallengesBottomSheet(
-    backdrop: Backdrop,
+    backdrop: Backdrop? = null,
     challenges: List<ChallengeProgress>,
     onClaimChallenge: (String) -> Unit,
     onDismiss: () -> Unit
@@ -556,7 +556,7 @@ fun ChallengesBottomSheet(
 
 @Composable
 fun ProgressionRoadmapSheet(
-    backdrop: Backdrop,
+    backdrop: Backdrop? = null,
     snapshot: AccountProgressSnapshot,
     onDismiss: () -> Unit
 ) {
@@ -670,7 +670,7 @@ private data class LevelUpEmber(
  */
 @Composable
 fun LevelUpCelebrationSheet(
-    backdrop: Backdrop,
+    backdrop: Backdrop? = null,
     outcome: XpRewardOutcome,
     onDismiss: () -> Unit
 ) {

@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import com.example.ui.components.FastDrawableImage
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -228,9 +229,11 @@ fun AuthScreen(
                     .background(AuthBgTop),
                 contentAlignment = Alignment.TopCenter
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.auth_hero_art),
+                FastDrawableImage(
+                    resId = R.drawable.auth_hero_art,
                     contentDescription = "HexDeck gothic characters reaching for a booster pack",
+                    maxWidthPx = 900,
+                    preferRgb565 = true,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()

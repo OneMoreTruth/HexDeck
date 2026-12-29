@@ -470,7 +470,7 @@ fun LiquidGlassSheetHost(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiquidGlassBottomSheet(
-    backdrop: Backdrop,
+    backdrop: Backdrop? = null,
     title: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,

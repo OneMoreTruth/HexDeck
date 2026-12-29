@@ -84,7 +84,6 @@ import com.example.ui.theme.Accent
 import com.example.ui.theme.GlassDivider
 import com.example.ui.theme.RingCollectionColor
 import com.example.ui.theme.TextSecondary
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 
 private enum class ProfileSubView { OVERVIEW, FRIENDS }
@@ -120,7 +119,6 @@ fun ProfileScreen(
     val glassTint = LocalGlassTint.current
     val setGlassTint = LocalGlassTintSetter.current
     val clipboard = LocalClipboardManager.current
-    val legacyBackdrop = rememberLayerBackdrop()
 
     var subView by remember { mutableStateOf(ProfileSubView.OVERVIEW) }
     var activeSheet by remember { mutableStateOf(ProfileSheet.NONE) }
@@ -491,14 +489,12 @@ fun ProfileScreen(
         ProfileSheet.NONE -> Unit
 
         ProfileSheet.CHALLENGES -> ChallengesBottomSheet(
-            backdrop = legacyBackdrop,
             challenges = challenges,
             onClaimChallenge = onClaimChallenge,
             onDismiss = { activeSheet = ProfileSheet.NONE }
         )
 
         ProfileSheet.ROADMAP -> ProgressionRoadmapSheet(
-            backdrop = legacyBackdrop,
             snapshot = progression,
             onDismiss = { activeSheet = ProfileSheet.NONE }
         )
