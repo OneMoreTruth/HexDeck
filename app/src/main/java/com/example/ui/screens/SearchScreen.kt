@@ -204,9 +204,10 @@ fun SearchScreen(
                     Rarity.entries.forEach { rarity ->
                         val isSelected = selectedRarity == rarity
                         GlassCapsuleButton(
-                            text = rarity.shortCode,
+                            text = rarity.displayName,
                             selected = isSelected,
                             accentColor = rarity.color,
+                            textColor = rarity.color,
                             onClick = {
                                 selectedRarity = if (isSelected) null else rarity
                             },

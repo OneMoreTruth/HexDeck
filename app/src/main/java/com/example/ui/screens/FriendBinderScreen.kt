@@ -236,9 +236,10 @@ fun FriendBinderScreen(
                             Rarity.entries.forEach { rarity ->
                                 val isSel = rarityFilter == rarity
                                 GlassCapsuleButton(
-                                    text = rarity.shortCode,
+                                    text = rarity.displayName,
                                     selected = isSel,
                                     accentColor = rarity.color,
+                                    textColor = rarity.color,
                                     haze = localHaze,
                                     tint = tint,
                                     onClick = { rarityFilter = if (isSel) null else rarity }

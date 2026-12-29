@@ -129,6 +129,7 @@ import com.example.ui.theme.ZincBorder
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -362,7 +363,7 @@ private fun DeckSelectStage(
                 start = 16.dp,
                 end = 16.dp,
                 top = 0.dp,
-                bottom = contentBottomPadding + 116.dp
+                bottom = contentBottomPadding + 78.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -552,44 +553,58 @@ private fun DeckSelectStage(
             }
         }
 
-        // Sticky Glass Tray anchored directly above the floating GlassTabBar
-        Column(
+        // Flush Liquid Glass Deck Bar aligned identically with the floating GlassTabBar below it
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
                 .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = (contentBottomPadding - 22.dp).coerceAtLeast(88.dp)
+                    start = 12.dp,
+                    end = 12.dp,
+                    bottom = (contentBottomPadding - 34.dp).coerceAtLeast(86.dp)
                 )
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .height(62.dp)
                 .glass(
                     haze = haze,
-                    shape = RoundedCornerShape(28.dp),
-                    tint = 0.80f,
-                    tintColor = GlassTrayContainer
+                    shape = CircleShape,
+                    tint = (tint + 0.14f).coerceAtMost(0.45f)
                 )
-                .padding(14.dp)
+                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                 .testTag("battle_sticky_tray"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 6 horizontal progress segments
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
+                    .weight(0.95f)
+                    .semantics(mergeDescendants = true) {
                         contentDescription = "${selectedDeck.size} of ${AppConfig.BATTLE_DECK_SIZE} cards picked"
                     },
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                repeat(AppConfig.BATTLE_DECK_SIZE) { index ->
-                    val filled = index < selectedDeck.size
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(8.dp)
-                            .clip(CircleShape)
-                            .background(if (filled) Color.White else Color.White.copy(alpha = 0.16f))
-                    )
+                Text(
+                    text = "${selectedDeck.size} / ${AppConfig.BATTLE_DECK_SIZE} cards",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    repeat(AppConfig.BATTLE_DECK_SIZE) { index ->
+                        val filled = index < selectedDeck.size
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(5.dp)
+                                .clip(CircleShape)
+                                .background(if (filled) Color.White else Color.White.copy(alpha = 0.20f))
+                        )
+                    }
                 }
             }
 
@@ -612,7 +627,8 @@ private fun DeckSelectStage(
                     }
                 },
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1.25f)
+                    .height(50.dp)
                     .testTag("battle_start_button")
             )
         }

@@ -1048,6 +1048,7 @@ fun GlassCapsuleButton(
     selected: Boolean = false,
     enabled: Boolean = true,
     accentColor: Color? = null,
+    textColor: Color = Color.White,
     leadingIcon: ImageVector? = null,
     haze: HazeState = LocalHazeState.current,
     tint: Float = LocalGlassTint.current
@@ -1087,16 +1088,16 @@ fun GlassCapsuleButton(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = if (selected && accentColor != null) accentColor else Color.White,
+                tint = if (selected && accentColor != null) accentColor else textColor,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(
             text = text,
-            color = Color.White,
+            color = textColor,
             fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (selected || textColor != Color.White) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

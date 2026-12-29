@@ -237,9 +237,10 @@ fun BinderScreen(
                         val (owned, total) = rarityCounts[rarity] ?: (0 to 0)
                         val isSelected = rarityFilter == rarity
                         GlassCapsuleButton(
-                            text = "${rarity.shortCode} $owned/$total",
+                            text = "${rarity.displayName} $owned/$total",
                             selected = isSelected,
                             accentColor = rarity.color,
+                            textColor = rarity.color,
                             onClick = {
                                 onSetRarityFilter(if (isSelected) null else rarity)
                             },

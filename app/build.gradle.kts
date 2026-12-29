@@ -91,6 +91,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation("io.github.kyant0:backdrop:2.0.1")
   implementation("dev.chrisbanes.haze:haze:1.7.2")
+  implementation("io.github.sceneview:sceneview:2.3.0")
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
