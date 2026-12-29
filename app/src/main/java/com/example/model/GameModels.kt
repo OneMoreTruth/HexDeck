@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.config.AppConfig
 import com.example.ui.theme.RarityCommonColor
+import com.example.ui.theme.RarityCursedCrimson
+import com.example.ui.theme.RarityCursedVoid
 import com.example.ui.theme.RarityLegendaryBlood
 import com.example.ui.theme.RarityLegendaryGold
 import com.example.ui.theme.RarityRareColor
@@ -24,13 +26,15 @@ enum class Rarity(
     val secondaryColor: Color,
     val shortCode: String
 ) {
-    COMMON("common", "Common", 1, RarityCommonColor, Color(0xFF52525B), "C"),
-    UNCOMMON("uncommon", "Uncommon", 2, RarityUncommonColor, Color(0xFF065F46), "U"),
-    RARE("rare", "Rare", 3, RarityRareColor, Color(0xFF7F1D1D), "R"),
-    ULTRA_RARE("ultra_rare", "Ultra Rare", 4, RarityUltraRareColor, Color(0xFF6B21A8), "UR"),
-    LEGENDARY("legendary", "Legendary", 5, RarityLegendaryGold, RarityLegendaryBlood, "L");
+    COMMON("common", "Common", 1, RarityCommonColor, Color(0xFF505459), "C"),
+    UNCOMMON("uncommon", "Uncommon", 2, RarityUncommonColor, Color(0xFF6E3E26), "U"),
+    RARE("rare", "Rare", 3, RarityRareColor, Color(0xFF30523F), "R"),
+    ULTRA_RARE("ultra_rare", "Ultra Rare", 4, RarityUltraRareColor, Color(0xFF4F3058), "UR"),
+    LEGENDARY("legendary", "Legendary", 5, RarityLegendaryGold, RarityLegendaryBlood, "L"),
+    CURSED("cursed", "Cursed", 6, RarityCursedCrimson, RarityCursedVoid, "X");
 
-    val dropRatePercent: Double get() = AppConfig.RARITY_DROP_RATES[this] ?: 0.0
+    val dropRatePercent: Double
+        get() = if (this == CURSED) AppConfig.CURSED_DROP_RATE_PERCENT else (AppConfig.RARITY_DROP_RATES[this] ?: 0.0)
     val burnValue: Int get() = AppConfig.RARITY_BURN_VALUES[this] ?: 10
     val craftCost: Int get() = AppConfig.RARITY_CRAFT_COSTS[this] ?: 40
 
@@ -94,15 +98,18 @@ data class FirestoreCardDoc(
     val category: String = "original",
     val imageUrl: String = "",
     val lore: String = "",
+    val cardNumber: Long = 0L,
     val stats: Map<String, Long>? = null,
     val power: Long = 0L,
     val health: Long = 0L,
     val fear: Long = 0L,
     val speed: Long = 0L,
-    val occult: Long = 0L
+    val occult: Long = 0L,
+    val pullWeight: Double? = null
 ) {
     fun toDomain(): HorrorCard {
         val resolvedSlug = slug.ifBlank { id }
+        val resolvedRarity = Rarity.fromRaw(rarity)
         val resolvedStats = CardStats(
             power = (stats?.get("power") ?: power).toInt(),
             health = (stats?.get("health") ?: health).toInt(),
@@ -113,12 +120,18 @@ data class FirestoreCardDoc(
         return HorrorCard(
             id = resolvedSlug,
             slug = resolvedSlug,
+            cardNumber = cardNumber.toInt().coerceAtLeast(0),
             name = name.ifBlank { resolvedSlug },
-            rarity = Rarity.fromRaw(rarity),
+            rarity = resolvedRarity,
             category = CardCategory.fromRaw(category),
             imageUrl = imageUrl,
             lore = lore,
-            stats = resolvedStats
+            stats = resolvedStats,
+            pullWeight = pullWeight ?: if (resolvedRarity == Rarity.CURSED) {
+                AppConfig.CURSED_PULL_WEIGHT.toDouble()
+            } else {
+                resolvedRarity.dropRatePercent
+            }
         )
     }
 }
@@ -137,6 +150,17 @@ data class FirestoreUserDoc(
     val packsOpened: Long = 0L,
     val freePacks: Long? = null,
     val lastTimedPackClaimAt: Timestamp? = null,
+    val friendMilestoneClaimed: Boolean? = null,
+    val xp: Long? = null,
+    val level: Long? = null,
+    val tradesCompleted: Long? = null,
+    val cardsBurned: Long? = null,
+    val claimedChallengeIds: List<String>? = null,
+    val giftDayKey: String? = null,
+    val dailyCardsGifted: Long? = null,
+    val dailyCoinsGifted: Long? = null,
+    val dailyLoginDayKey: String? = null,
+    val dailyLoginStreak: Long? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -147,6 +171,24 @@ data class FirestoreOwnedCardDoc(
     @DocumentId val docId: String = "",
     val cardId: String = "",
     val quantity: Long = 0L,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreWishlistCardDoc(
+    @DocumentId val docId: String = "",
+    val cardId: String = "",
+    @ServerTimestamp val addedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreFriendBinderDoc(
+    @DocumentId val docId: String = "",
+    val userId: String = "",
+    val cards: Map<String, Long> = emptyMap(),
+    val wishlist: List<String> = emptyList(),
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
@@ -166,6 +208,26 @@ data class FirestoreTradeListingDoc(
     val status: String = "ACTIVE",
     val buyerId: String? = null,
     val expiresAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreFriendGiftDoc(
+    @DocumentId val id: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val senderCode: String = "",
+    val recipientId: String = "",
+    val recipientName: String = "",
+    val recipientCode: String = "",
+    val friendshipId: String = "",
+    val giftType: String = "CARD",
+    val cardId: String? = null,
+    val coins: Long? = null,
+    val message: String? = null,
+    val status: String = "PENDING",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -239,6 +301,8 @@ data class FirestoreBattleMatchDoc(
     val guestName: String? = null,
     val guestCode: String? = null,
     val guestDeck: List<String>? = null,
+    val hostMoves: List<String> = emptyList(),
+    val guestMoves: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -257,6 +321,8 @@ data class BattleMatch(
     val guestName: String?,
     val guestCode: String?,
     val guestDeck: List<String>?,
+    val hostMoves: List<String> = emptyList(),
+    val guestMoves: List<String> = emptyList(),
     val isMine: Boolean,
     val createdAt: Long
 )
@@ -300,6 +366,8 @@ enum class BotDifficulty(
 data class HorrorCard(
     val id: String,
     val slug: String = id,
+    /** Authoritative roster card number (1..131). */
+    val cardNumber: Int = 0,
     val name: String,
     val rarity: Rarity,
     val category: CardCategory,
@@ -308,7 +376,9 @@ data class HorrorCard(
     val lore: String,
     val stats: CardStats,
     /** Imported Android drawable resource when custom full-card artwork is bundled. */
-    @param:DrawableRes val artResId: Int? = null
+    @param:DrawableRes val artResId: Int? = null,
+    /** Pull weight metadata (CURSED uses exact 1-in-3,000 weight = 1.0). */
+    val pullWeight: Double = if (rarity == Rarity.CURSED) AppConfig.CURSED_PULL_WEIGHT.toDouble() else rarity.dropRatePercent
 ) {
     val power: Int get() = stats.power
     val health: Int get() = stats.health
@@ -355,7 +425,7 @@ enum class PackTier(
         poolFocus = "Full catalog",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Uses base rarity weights. Duplicate burns yield Soul Shards.",
-        accentColor = Color(0xFFE4E4E7),
+        accentColor = Color(0xFFA6A19A),
         guaranteedRarePlus = false,
         artResId = R.drawable.pack_standard_crypt
     ),
@@ -370,7 +440,7 @@ enum class PackTier(
         poolFocus = "Duelist archetypes",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Base rarity weights; higher appearance weight for combat/speed cards.",
-        accentColor = Color(0xFF38BDF8),
+        accentColor = Color(0xFF6D8394),
         artResId = R.drawable.pack_graveyard_shift
     ),
     FOUND_FOOTAGE(
@@ -384,7 +454,7 @@ enum class PackTier(
         poolFocus = "Original & modern horror",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Base rarity weights; 3.5× appearance weight for original category cards.",
-        accentColor = Color(0xFF10B981),
+        accentColor = Color(0xFF4E8264),
         artResId = R.drawable.pack_found_footage
     ),
     OLD_WORLD_FOLIO(
@@ -398,7 +468,7 @@ enum class PackTier(
         poolFocus = "Public domain & folklore",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Base rarity weights; 3.5× appearance weight for public domain & folklore cards.",
-        accentColor = Color(0xFFF59E0B),
+        accentColor = Color(0xFFA86442),
         artResId = R.drawable.pack_old_world_folio
     ),
     BLOOD_MOON(
@@ -412,7 +482,7 @@ enum class PackTier(
         poolFocus = "Full catalog (weighted up)",
         currency = PackCurrency.COINS,
         oddsDisclosure = "Slots 1–4 use base odds. Final slot rolls Rare+, normalized from Rare/Ultra Rare/Legendary.",
-        accentColor = Color(0xFFDC2626),
+        accentColor = Color(0xFF8C3540),
         guaranteedRarePlus = true,
         artResId = R.drawable.pack_blood_moon
     ),
@@ -427,7 +497,7 @@ enum class PackTier(
         poolFocus = "High-rarity chase",
         currency = PackCurrency.SHARDS,
         oddsDisclosure = "Reduced 3-card count with elevated Ultra Rare (18%) and Legendary (6%) rates. Gem option coming soon.",
-        accentColor = Color(0xFF9333EA),
+        accentColor = Color(0xFF7C5187),
         gemCost = AppConfig.BONE_BRASS_RELIQUARY_GEM_COST,
         artResId = R.drawable.pack_bone_brass_reliquary
     ),
@@ -442,7 +512,7 @@ enum class PackTier(
         poolFocus = "Collector & trade",
         currency = PackCurrency.GEMS,
         oddsDisclosure = "3-card bundle with elevated odds & +${AppConfig.CURSED_FOIL_DUP_SHARD_BONUS} Shards per duplicate. Gems & pricing TBD (coming soon).",
-        accentColor = Color(0xFFFBBF24),
+        accentColor = Color(0xFFB08B58),
         gemCost = AppConfig.CURSED_FOIL_BUNDLE_GEM_COST,
         artResId = R.drawable.pack_cursed_foil_bundle
     );
@@ -474,8 +544,46 @@ data class PlayerProfile(
     val losses: Int = 0,
     val packsOpened: Int = 0,
     val freePacks: Int = AppConfig.STARTING_FREE_PACKS,
-    val lastTimedPackClaimAtMs: Long? = null
+    val lastTimedPackClaimAtMs: Long? = null,
+    val friendMilestoneClaimed: Boolean = false,
+    val xp: Int = 0,
+    val level: Int = 1,
+    val tradesCompleted: Int = 0,
+    val cardsBurned: Int = 0,
+    val claimedChallengeIds: List<String> = emptyList(),
+    val giftDayKey: String? = null,
+    val dailyCardsGifted: Int = 0,
+    val dailyCoinsGifted: Int = 0,
+    val dailyLoginDayKey: String? = null,
+    val dailyLoginStreak: Int = 0
 ) {
+    /** Computed 7-day daily login streak state for today (UTC). */
+    fun dailyLoginState(nowMs: Long = System.currentTimeMillis()): DailyLoginStreakState =
+        DailyLoginSchedule.computeState(
+            lastClaimDayKey = dailyLoginDayKey,
+            lastStreak = dailyLoginStreak,
+            todayUtcKey = DailyLoginSchedule.utcDayKey(nowMs),
+            yesterdayUtcKey = DailyLoginSchedule.yesterdayUtcDayKey(nowMs)
+        )
+
+    /** Computed account progression snapshot derived from total XP. */
+    val progression: AccountProgressSnapshot
+        get() = AccountProgression.snapshotFromXp(xp)
+
+    /** Cards gifted today under the UTC day key (0..5). */
+    fun cardsGiftedToday(todayKey: String = currentUtcGiftDayKey()): Int =
+        if (giftDayKey == todayKey) dailyCardsGifted.coerceIn(0, AppConfig.MAX_DAILY_GIFT_CARDS) else 0
+
+    /** Coins gifted today under the UTC day key (0..600). */
+    fun coinsGiftedToday(todayKey: String = currentUtcGiftDayKey()): Int =
+        if (giftDayKey == todayKey) dailyCoinsGifted.coerceIn(0, AppConfig.MAX_DAILY_GIFT_COINS) else 0
+
+    fun remainingDailyGiftCards(todayKey: String = currentUtcGiftDayKey()): Int =
+        (AppConfig.MAX_DAILY_GIFT_CARDS - cardsGiftedToday(todayKey)).coerceAtLeast(0)
+
+    fun remainingDailyGiftCoins(todayKey: String = currentUtcGiftDayKey()): Int =
+        (AppConfig.MAX_DAILY_GIFT_COINS - coinsGiftedToday(todayKey)).coerceAtLeast(0)
+
     /** Epoch ms when the next 4-hour timed free pack becomes claimable (null = ready now). */
     val nextTimedFreePackAtMs: Long?
         get() = lastTimedPackClaimAtMs?.let { it + AppConfig.FREE_PACK_COOLDOWN_MS }
@@ -484,6 +592,12 @@ data class PlayerProfile(
         val nextAt = nextTimedFreePackAtMs ?: return 0L
         return (nextAt - nowMs).coerceAtLeast(0L)
     }
+}
+
+fun currentUtcGiftDayKey(nowMs: Long = System.currentTimeMillis()): String {
+    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+    sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+    return sdf.format(java.util.Date(nowMs))
 }
 
 fun formatCount(value: Int): String =
@@ -496,6 +610,8 @@ fun formatPackCountdown(remainingMs: Long): String {
     val seconds = totalSeconds % 60L
     return String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
 }
+
+const val TRADE_REQUEST_NO_OFFER = "request_only"
 
 data class TradeListing(
     val id: String,
@@ -510,7 +626,9 @@ data class TradeListing(
     val status: String,
     val createdAt: Long,
     val expiresAt: Long = 0L
-)
+) {
+    val isCardRequest: Boolean get() = offeredCardId == TRADE_REQUEST_NO_OFFER
+}
 
 data class FriendRequest(
     val id: String,
@@ -533,6 +651,32 @@ data class FriendProfile(
     val friendshipId: String = ""
 )
 
+data class FriendGift(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val senderCode: String,
+    val recipientId: String,
+    val recipientName: String,
+    val recipientCode: String,
+    val giftType: String, // "CARD" or "COINS"
+    val cardId: String?,
+    val coins: Int?,
+    val message: String?,
+    val status: String, // "PENDING", "CLAIMED", "CANCELLED"
+    val isMine: Boolean,
+    val createdAt: Long
+) {
+    val isCardGift: Boolean get() = giftType == "CARD" && !cardId.isNullOrBlank()
+    val isCoinGift: Boolean get() = giftType == "COINS" && (coins ?: 0) > 0
+}
+
+data class GiftDraft(
+    val friendId: String? = null,
+    val cardId: String? = null,
+    val preferCoins: Boolean = false
+)
+
 data class FriendChatMessage(
     val id: String,
     val senderId: String,
@@ -551,11 +695,38 @@ data class TradeHistoryEntry(
     val wantedCoins: Int?,
     val outcome: String,
     val createdAt: Long
+) {
+    val isCardRequest: Boolean get() = offeredCardId == TRADE_REQUEST_NO_OFFER
+}
+
+data class BulkBurnSummary(
+    val cardsBurned: Int,
+    val shardsEarned: Int
 )
 
 enum class RoundOutcome {
     WIN, LOSS, DRAW
 }
+
+data class BattleHandCard(
+    val slotIndex: Int,
+    val card: HorrorCard
+)
+
+enum class DuelTurnPhase {
+    YOUR_LEAD,
+    YOUR_COUNTER,
+    WAITING_OPPONENT_LEAD,
+    WAITING_OPPONENT_COUNTER,
+    ROUND_CLASH
+}
+
+data class BotBattleSetup(
+    val playerHand: List<BattleHandCard>,
+    val opponentHand: List<BattleHandCard>,
+    val categories: List<StatCategory>,
+    val difficulty: BotDifficulty
+)
 
 data class BattleRoundResult(
     val roundNumber: Int,
@@ -565,7 +736,8 @@ data class BattleRoundResult(
     val playerStat: Int,
     val aiStat: Int,
     val outcome: RoundOutcome,
-    val wonByRarityTiebreak: Boolean = false
+    val wonByRarityTiebreak: Boolean = false,
+    val playerLed: Boolean = true
 )
 
 data class BattleSummary(
@@ -580,12 +752,23 @@ data class BattleSummary(
 )
 
 enum class BottomTab(val label: String) {
-    PACK("Pack"),
+    HOME("Home"),
+    COLLECTION("Collection"),
     MARKET("Market"),
-    BINDER("Binder"),
-    BATTLE("Battle"),
-    TRADE("Trade"),
-    FRIENDS("Friends")
+    BATTLES("Battles"),
+    PROFILE("Profile")
+}
+
+enum class MarketSubTab(val label: String) {
+    PACKS("Packs"),
+    TRADES("Trades")
+}
+
+enum class BinderSortOption(val label: String) {
+    NUMBER("Number"),
+    RARITY("Rarity"),
+    POWER("Power"),
+    NAME("Name")
 }
 
 enum class BinderOwnershipFilter(val label: String) {
@@ -593,6 +776,27 @@ enum class BinderOwnershipFilter(val label: String) {
     OWNED("Owned"),
     MISSING("Missing")
 }
+
+data class TradeDraft(
+    val targetFriendCode: String? = null,
+    val wantedCardId: String? = null,
+    val offeredCardId: String? = null
+)
+
+data class FriendBinderSnapshot(
+    val collection: Map<String, Int> = emptyMap(),
+    val wishlist: Set<String> = emptySet(),
+    val isSynced: Boolean = false
+)
+
+data class FriendBinderState(
+    val friend: FriendProfile,
+    val collection: Map<String, Int> = emptyMap(),
+    val wishlist: Set<String> = emptySet(),
+    val isLoading: Boolean = true,
+    val isNotSyncedYet: Boolean = false,
+    val errorMessage: String? = null
+)
 
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>

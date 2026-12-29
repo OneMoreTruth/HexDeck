@@ -17,6 +17,32 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function friendshipIdFor(uidA, uidB) {
+      return uidA < uidB ? (uidA + '_' + uidB) : (uidB + '_' + uidA);
+    }
+
+    function reverseFriendshipIdFor(uidA, uidB) {
+      return uidA < uidB ? (uidB + '_' + uidA) : (uidA + '_' + uidB);
+    }
+
+    function isFriendshipActiveData(fData, userId) {
+      return fData.status == 'ACTIVE' &&
+             fData.memberIds is list &&
+             fData.memberIds.hasAll([request.auth.uid, userId]);
+    }
+
+    function isFriendshipActiveDoc(fId, userId) {
+      return exists(/databases/$(database)/documents/friendships/$(fId)) &&
+             isFriendshipActiveData(get(/databases/$(database)/documents/friendships/$(fId)).data, userId);
+    }
+
+    function isActiveFriend(userId) {
+      return isSignedIn() &&
+             request.auth.uid != userId &&
+             (isFriendshipActiveDoc(friendshipIdFor(request.auth.uid, userId), userId) ||
+              isFriendshipActiveDoc(reverseFriendshipIdFor(request.auth.uid, userId), userId));
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -46,8 +72,76 @@ service cloud.firestore {
              data.packsOpened is int && data.packsOpened >= 0 &&
              (!('freePacks' in data) || (data.freePacks is int && data.freePacks >= 0 && data.freePacks <= 10000)) &&
              (!('lastTimedPackClaimAt' in data) || data.lastTimedPackClaimAt == null || isValidTimestamp(data.lastTimedPackClaimAt)) &&
+             (!('friendMilestoneClaimed' in data) || data.friendMilestoneClaimed is bool) &&
+             (!('xp' in data) || (data.xp is int && data.xp >= 0 && data.xp <= 100000000)) &&
+             (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 1000)) &&
+             (!('tradesCompleted' in data) || (data.tradesCompleted is int && data.tradesCompleted >= 0 && data.tradesCompleted <= 1000000)) &&
+             (!('cardsBurned' in data) || (data.cardsBurned is int && data.cardsBurned >= 0 && data.cardsBurned <= 1000000)) &&
+             (!('claimedChallengeIds' in data) || (data.claimedChallengeIds is list && data.claimedChallengeIds.size() <= 100)) &&
+             (!('giftDayKey' in data) || (data.giftDayKey is string && data.giftDayKey.size() == 10 && data.giftDayKey.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+             (!('dailyCardsGifted' in data) || (data.dailyCardsGifted is int && data.dailyCardsGifted >= 0 && data.dailyCardsGifted <= 5)) &&
+             (!('dailyCoinsGifted' in data) || (data.dailyCoinsGifted is int && data.dailyCoinsGifted >= 0 && data.dailyCoinsGifted <= 600)) &&
+             (!('dailyLoginDayKey' in data) || (data.dailyLoginDayKey is string && data.dailyLoginDayKey.size() == 10 && data.dailyLoginDayKey.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+             (!('dailyLoginStreak' in data) || (data.dailyLoginStreak is int && data.dailyLoginStreak >= 0 && data.dailyLoginStreak <= 7)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function maxAllowedFreePacks(req, res, dailyDayChanged) {
+      let prevPacks = ('freePacks' in res) ? res.freePacks : 5;
+      let prevLevel = ('level' in res) ? res.level : 1;
+      let nextLevel = ('level' in req) ? req.level : prevLevel;
+      let levelGain = nextLevel > prevLevel ? (nextLevel - prevLevel) : 0;
+      let dailyClaimed = dailyDayChanged &&
+                         (!('dailyLoginDayKey' in res) || req.dailyLoginDayKey > res.dailyLoginDayKey);
+      let nextDailyStreak = ('dailyLoginStreak' in req) ? req.dailyLoginStreak : 0;
+      let dailyPackBonus = dailyClaimed
+        ? (nextDailyStreak == 7 ? 2 : (nextDailyStreak == 4 ? 1 : 0))
+        : 0;
+      return prevPacks + (levelGain * 2) + dailyPackBonus;
+    }
+
+    function isValidUserUpdate(req, res, userId) {
+      let changed = req.diff(res).affectedKeys();
+      let dailyDayChanged = 'dailyLoginDayKey' in changed;
+      return isValidUserProfile(req, userId) &&
+             req.userId == res.userId &&
+             req.createdAt == res.createdAt &&
+             changed.hasOnly(['displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'lastTimedPackClaimAt', 'friendMilestoneClaimed', 'xp', 'level', 'tradesCompleted', 'cardsBurned', 'claimedChallengeIds', 'giftDayKey', 'dailyCardsGifted', 'dailyCoinsGifted', 'dailyLoginDayKey', 'dailyLoginStreak', 'updatedAt']) &&
+             (!('friendCode' in changed) || req.friendCode != res.friendCode) &&
+             (!('friendMilestoneClaimed' in changed) ||
+              (req.friendMilestoneClaimed == true && (!('friendMilestoneClaimed' in res) || res.friendMilestoneClaimed == false))) &&
+             (!('xp' in changed) || !('xp' in res) || req.xp >= res.xp) &&
+             (!('level' in changed) || !('level' in res) || req.level >= res.level) &&
+             (!('tradesCompleted' in changed) || !('tradesCompleted' in res) || req.tradesCompleted >= res.tradesCompleted) &&
+             (!('cardsBurned' in changed) || !('cardsBurned' in res) || req.cardsBurned >= res.cardsBurned) &&
+             (!('claimedChallengeIds' in changed) || !('claimedChallengeIds' in res) || req.claimedChallengeIds.hasAll(res.claimedChallengeIds)) &&
+             (!('giftDayKey' in changed) || !('giftDayKey' in res) || req.giftDayKey >= res.giftDayKey) &&
+             (!('dailyCardsGifted' in changed) ||
+              !('giftDayKey' in res) ||
+              req.giftDayKey != res.giftDayKey ||
+              !('dailyCardsGifted' in res) ||
+              req.dailyCardsGifted >= res.dailyCardsGifted) &&
+             (!('dailyCoinsGifted' in changed) ||
+              !('giftDayKey' in res) ||
+              req.giftDayKey != res.giftDayKey ||
+              !('dailyCoinsGifted' in res) ||
+              req.dailyCoinsGifted >= res.dailyCoinsGifted) &&
+             (!dailyDayChanged ||
+              ((!('dailyLoginDayKey' in res) || req.dailyLoginDayKey > res.dailyLoginDayKey) &&
+               'dailyLoginStreak' in req &&
+               req.dailyLoginStreak >= 1 &&
+               req.dailyLoginStreak <= 7 &&
+               (req.dailyLoginStreak == 1 ||
+                ('dailyLoginStreak' in res &&
+                 res.dailyLoginStreak < 7 &&
+                 req.dailyLoginStreak == res.dailyLoginStreak + 1)))) &&
+             (!('dailyLoginStreak' in changed) || dailyDayChanged) &&
+             (!('freePacks' in changed) || req.freePacks <= maxAllowedFreePacks(req, res, dailyDayChanged)) &&
+             (!('lastTimedPackClaimAt' in changed) ||
+              !('lastTimedPackClaimAt' in res) ||
+              res.lastTimedPackClaimAt == null ||
+              request.time >= res.lastTimedPackClaimAt + duration.value(4, 'h'));
     }
 
     function isValidOwnedCard(data, cardId) {
@@ -57,12 +151,29 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidWishlistCard(data, cardId) {
+      return data.cardId is string &&
+             data.cardId == cardId &&
+             isValidTimestamp(data.addedAt);
+    }
+
+    function isValidFriendBinder(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.cards is map &&
+             data.cards.size() <= 300 &&
+             data.wishlist is list &&
+             data.wishlist.size() <= 300 &&
+             (data.wishlist.size() == 0 || data.wishlist[0] is string) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     function isValidTradeListing(data) {
       return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
              data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 60 &&
              data.sellerCode is string && data.sellerCode.size() >= 4 && data.sellerCode.size() <= 20 &&
              data.offeredCardId is string && data.offeredCardId.size() >= 1 && data.offeredCardId.size() <= 128 &&
-             data.status in ['ACTIVE', 'COMPLETED', 'SETTLED', 'CANCELLED'] &&
+             data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED', 'DECLINED'] &&
              (!('wantedCardId' in data) || data.wantedCardId == null || (data.wantedCardId is string && data.wantedCardId.size() >= 1 && data.wantedCardId.size() <= 128)) &&
              (!('wantedCoins' in data) || data.wantedCoins == null || (data.wantedCoins is int && data.wantedCoins > 0 && data.wantedCoins <= 10000000)) &&
              data.targetFriendCode is string && data.targetFriendCode.size() >= 1 && data.targetFriendCode.size() <= 30 &&
@@ -74,21 +185,56 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidFriendGift(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.senderCode is string && data.senderCode.size() >= 4 && data.senderCode.size() <= 20 &&
+             data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 60 &&
+             data.recipientCode is string && data.recipientCode.size() >= 4 && data.recipientCode.size() <= 20 &&
+             data.friendshipId is string && data.friendshipId.size() >= 1 && data.friendshipId.size() <= 256 &&
+             data.giftType in ['CARD', 'COINS'] &&
+             data.status in ['PENDING', 'CLAIMED', 'CANCELLED'] &&
+             (!('cardId' in data) || data.cardId == null || (data.cardId is string && data.cardId.size() >= 1 && data.cardId.size() <= 128)) &&
+             (!('coins' in data) || data.coins == null || (data.coins is int && data.coins >= 1 && data.coins <= 600)) &&
+             (!('message' in data) || data.message == null || (data.message is string && data.message.size() <= 120)) &&
+             ((data.giftType == 'CARD' && 'cardId' in data && data.cardId != null && (!('coins' in data) || data.coins == null)) ||
+              (data.giftType == 'COINS' && 'coins' in data && data.coins != null && (!('cardId' in data) || data.cardId == null))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     function isValidBattleMatch(data) {
       return data.mode in ['PUBLIC', 'FRIEND'] &&
              data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 16 &&
-             data.status in ['WAITING', 'RESOLVED', 'CANCELLED'] &&
+             data.status in ['WAITING', 'IN_PROGRESS', 'RESOLVED', 'CANCELLED'] &&
              data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
              data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
              data.hostCode is string && data.hostCode.size() >= 4 && data.hostCode.size() <= 20 &&
-             data.hostDeck is list && data.hostDeck.size() == 3 &&
-             data.categories is list && data.categories.size() == 3 &&
+             data.hostDeck is list && data.hostDeck.size() == 6 &&
+             data.categories is list && data.categories.size() == 5 &&
+             data.hostMoves is list && data.hostMoves.size() <= 5 &&
+             data.guestMoves is list && data.guestMoves.size() <= 5 &&
              (!('guestId' in data) || data.guestId == null || (data.guestId is string && data.guestId.size() >= 1 && data.guestId.size() <= 128)) &&
              (!('guestName' in data) || data.guestName == null || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 60)) &&
              (!('guestCode' in data) || data.guestCode == null || (data.guestCode is string && data.guestCode.size() >= 4 && data.guestCode.size() <= 20)) &&
-             (!('guestDeck' in data) || data.guestDeck == null || (data.guestDeck is list && data.guestDeck.size() == 3)) &&
+             (!('guestDeck' in data) || data.guestDeck == null || (data.guestDeck is list && data.guestDeck.size() == 6)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function isHostTurn(data) {
+      let h = data.hostMoves.size();
+      let g = data.guestMoves.size();
+      let r = h < g ? h : g;
+      return r < 5 && ((r % 2 == 0 && h == g) || (r % 2 == 1 && g == h + 1));
+    }
+
+    function isGuestTurn(data) {
+      let h = data.hostMoves.size();
+      let g = data.guestMoves.size();
+      let r = h < g ? h : g;
+      return r < 5 && ((r % 2 == 1 && g == h) || (r % 2 == 0 && h == g + 1));
     }
 
     // --- /users/{userId} ---
@@ -99,22 +245,16 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'xp', 'level', 'tradesCompleted', 'cardsBurned', 'claimedChallengeIds', 'createdAt', 'updatedAt']) &&
                        incoming().freePacks <= 5 &&
+                       (!('xp' in incoming()) || incoming().xp == 0) &&
+                       (!('level' in incoming()) || incoming().level == 1) &&
+                       (!('claimedChallengeIds' in incoming()) || incoming().claimedChallengeIds.size() == 0) &&
                        isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) &&
                        isValidId(userId) &&
-                       isValidUserProfile(incoming(), userId) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'friendCode', 'coins', 'shards', 'wins', 'losses', 'packsOpened', 'freePacks', 'lastTimedPackClaimAt', 'updatedAt']) &&
-                       (!('friendCode' in incoming().diff(existing()).affectedKeys()) || incoming().friendCode != existing().friendCode) &&
-                       (!('freePacks' in incoming()) || ('freePacks' in existing() ? incoming().freePacks <= existing().freePacks : incoming().freePacks <= 5)) &&
-                       (!('lastTimedPackClaimAt' in incoming().diff(existing()).affectedKeys()) ||
-                        !('lastTimedPackClaimAt' in existing()) ||
-                        existing().lastTimedPackClaimAt == null ||
-                        request.time >= existing().lastTimedPackClaimAt + duration.value(4, 'h'));
+                       isValidUserUpdate(request.resource.data, resource.data, userId);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -137,35 +277,100 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(cardId);
       }
+
+      // --- /users/{userId}/wishlist/{cardId} ---
+      match /wishlist/{cardId} {
+        allow get: if isOwner(userId) && isValidId(cardId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         incoming().keys().hasAll(['cardId', 'addedAt']) &&
+                         incoming().keys().hasOnly(['cardId', 'addedAt']) &&
+                         isValidWishlistCard(incoming(), cardId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         incoming().keys().hasAll(['cardId', 'addedAt']) &&
+                         incoming().keys().hasOnly(['cardId', 'addedAt']) &&
+                         isValidWishlistCard(incoming(), cardId) &&
+                         incoming().cardId == existing().cardId;
+
+        allow delete: if isOwner(userId) && isValidId(cardId);
+      }
+    }
+
+    // --- /friend_binders/{userId} ---
+    // Single-document Vault & Wishlist showcase synced by the owner for accepted active friends.
+    // Accessed strictly via single-doc `get` (never `list`) so friendship checks run once per request.
+    match /friend_binders/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isActiveFriend(userId));
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'cards', 'wishlist', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'cards', 'wishlist', 'updatedAt']) &&
+                       isValidFriendBinder(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'cards', 'wishlist', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'cards', 'wishlist', 'updatedAt']) &&
+                       isValidFriendBinder(incoming(), userId) &&
+                       incoming().userId == existing().userId;
+
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
 
     // --- /friend_code_index/{friendCode} ---
     match /friend_code_index/{friendCode} {
       allow get: if isSignedIn();
-      allow create, update: if isSignedIn() &&
-                             incoming().userId == request.auth.uid &&
-                             incoming().friendCode == friendCode;
-      allow delete: if isOwner(resource.data.userId);
+      allow create: if isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().friendCode == friendCode;
+      allow update: if isSignedIn() &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().friendCode == friendCode;
+      allow delete: if isSignedIn() && resource != null && resource.data.userId == request.auth.uid;
     }
 
     // --- /friend_requests/{requestId} ---
     match /friend_requests/{requestId} {
-      // The client query is scoped to the recipient, so requests cannot leak between users.
-      allow get, list: if isSignedIn() && resource.data.recipientId == request.auth.uid;
+      // Allow safe existence checks and participant reads; list queries remain scoped to the recipient.
+      allow get: if isSignedIn() &&
+                    (resource == null ||
+                     resource.data.recipientId == request.auth.uid ||
+                     resource.data.senderId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.recipientId == request.auth.uid;
       allow create: if isSignedIn() &&
                        incoming().senderId == request.auth.uid &&
+                       incoming().senderId != incoming().recipientId &&
                        incoming().participantIds.hasAll([incoming().senderId, incoming().recipientId]) &&
                        incoming().status == 'PENDING';
       allow update: if isSignedIn() &&
-                       existing().recipientId == request.auth.uid &&
-                       existing().status == 'PENDING' &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-                       incoming().status in ['ACCEPTED', 'DECLINED'];
+                       (
+                         // Recipient accepts or declines a pending request
+                         (existing().recipientId == request.auth.uid &&
+                          existing().status == 'PENDING' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                          incoming().status in ['ACCEPTED', 'DECLINED']) ||
+                         // Participant re-sends a request after an earlier request was declined/completed
+                         (existing().status != 'PENDING' &&
+                          existing().participantIds.hasAny([request.auth.uid]) &&
+                          incoming().senderId == request.auth.uid &&
+                          incoming().senderId != incoming().recipientId &&
+                          incoming().participantIds.hasAll([incoming().senderId, incoming().recipientId]) &&
+                          incoming().status == 'PENDING')
+                       );
     }
 
     // --- /friendships/{friendshipId} ---
     match /friendships/{friendshipId} {
-      allow get, list: if isSignedIn() && resource.data.memberIds.hasAny([request.auth.uid]);
+      // Guard get with resource == null so checking whether a friendship doc exists never fails with PERMISSION_DENIED.
+      allow get: if isSignedIn() && (resource == null || resource.data.memberIds.hasAny([request.auth.uid]));
+      allow list: if isSignedIn() && resource.data.memberIds.hasAny([request.auth.uid]);
       allow create: if isSignedIn() &&
                        incoming().memberIds.hasAny([request.auth.uid]) &&
                        incoming().memberIds.size() == 2 &&
@@ -173,23 +378,7 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        existing().memberIds.hasAny([request.auth.uid]) &&
                        incoming().memberIds == existing().memberIds &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blockedBy', 'updatedAt']);
-
-      // --- /friendships/{friendshipId}/messages/{messageId} ---
-      match /messages/{messageId} {
-        allow get, list: if isSignedIn() &&
-                          get(/databases/$(database)/documents/friendships/$(friendshipId)).data.memberIds.hasAny([request.auth.uid]);
-        allow create: if isSignedIn() &&
-                         isValidId(messageId) &&
-                         get(/databases/$(database)/documents/friendships/$(friendshipId)).data.status == 'ACTIVE' &&
-                         get(/databases/$(database)/documents/friendships/$(friendshipId)).data.memberIds.hasAny([request.auth.uid]) &&
-                         incoming().senderId == request.auth.uid &&
-                         incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 500 &&
-                         incoming().keys().hasAll(['senderId', 'senderName', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt']) &&
-                         isValidTimestamp(incoming().createdAt);
-        allow update, delete: if false;
-      }
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blockedBy', 'memberNames', 'memberCodes', 'updatedAt']);
     }
 
     // --- /cards/{cardId} ---
@@ -204,28 +393,27 @@ service cloud.firestore {
     match /trade_listings/{listingId} {
       allow get: if isSignedIn() &&
                     isValidId(listingId) &&
-                    (existing().status == 'ACTIVE' &&
-                     (existing().sellerId == request.auth.uid ||
-                      existing().targetFriendCode == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendCode) ||
-                     existing().sellerId == request.auth.uid ||
-                     ('buyerId' in existing() && existing().buyerId == request.auth.uid));
+                    (resource == null ||
+                     resource.data.sellerId == request.auth.uid ||
+                     resource.data.targetFriendId == request.auth.uid ||
+                     ('buyerId' in resource.data && resource.data.buyerId == request.auth.uid));
 
-      // Rules are not filters: client queries must target either the seller or the recipient.
+      // Rules are not filters: client queries filter by sellerId == uid or targetFriendId == uid
       allow list: if isSignedIn() &&
-                       existing().status == 'ACTIVE' &&
-                       (existing().sellerId == request.auth.uid ||
-                        existing().targetFriendId == request.auth.uid ||
-                        existing().targetFriendCode == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendCode);
+                       (resource.data.sellerId == request.auth.uid ||
+                        resource.data.targetFriendId == request.auth.uid);
 
       allow create: if isSignedIn() &&
                        isValidId(listingId) &&
                        incoming().sellerId == request.auth.uid &&
+                       incoming().targetFriendId != request.auth.uid &&
                        incoming().status == 'ACTIVE' &&
                        incoming().targetFriendCode is string &&
                        incoming().targetFriendCode != incoming().sellerCode &&
                        incoming().keys().hasAll(['sellerId', 'sellerName', 'sellerCode', 'offeredCardId', 'targetFriendCode', 'targetFriendId', 'friendshipId', 'expiresAt', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['sellerId', 'sellerName', 'sellerCode', 'offeredCardId', 'wantedCardId', 'wantedCoins', 'targetFriendCode', 'targetFriendId', 'friendshipId', 'expiresAt', 'status', 'buyerId', 'createdAt', 'updatedAt']) &&
                        isValidTradeListing(incoming()) &&
+                       exists(/databases/$(database)/documents/friendships/$(incoming().friendshipId)) &&
                        get(/databases/$(database)/documents/friendships/$(incoming().friendshipId)).data.status == 'ACTIVE' &&
                        get(/databases/$(database)/documents/friendships/$(incoming().friendshipId)).data.memberIds.hasAll([incoming().sellerId, incoming().targetFriendId]) &&
                        (('wantedCardId' in incoming() && incoming().wantedCardId != null) ||
@@ -233,30 +421,34 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(listingId) &&
-                       isValidTradeListing(incoming()) &&
-                       incoming().sellerId == existing().sellerId &&
-                       incoming().createdAt == existing().createdAt &&
                        (
-                         // Action 1: Seller cancels their own active listing
-                         (existing().status == 'ACTIVE' &&
-                          existing().sellerId == request.auth.uid &&
-                          incoming().status == 'CANCELLED' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         // Action 2: Recipient friend accepts an active listing
-                         (existing().status == 'ACTIVE' &&
-                          existing().sellerId != request.auth.uid &&
-                          existing().targetFriendCode == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendCode &&
-                          existing().targetFriendId == request.auth.uid &&
-                          existing().expiresAt > request.time &&
-                          get(/databases/$(database)/documents/friendships/$(existing().friendshipId)).data.status == 'ACTIVE' &&
-                          incoming().status == 'COMPLETED' &&
-                          incoming().buyerId == request.auth.uid &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt'])) ||
-                         // Action 3: Seller settles a completed listing to claim coins/card payout
-                         (existing().status == 'COMPLETED' &&
-                          existing().sellerId == request.auth.uid &&
-                          incoming().status == 'SETTLED' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                         // Action 1: Seller cancels their own active listing or reclaims an escrowed declined listing
+                         (resource.data.status in ['ACTIVE', 'DECLINED'] &&
+                          resource.data.sellerId == request.auth.uid &&
+                          request.resource.data.status == 'CANCELLED' &&
+                          isValidTimestamp(request.resource.data.updatedAt) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Action 2: Target friend accepts an active listing (authenticated strictly by targetFriendId == uid)
+                         (resource.data.status == 'ACTIVE' &&
+                          resource.data.sellerId != request.auth.uid &&
+                          resource.data.targetFriendId == request.auth.uid &&
+                          (!('expiresAt' in resource.data) || resource.data.expiresAt == null || resource.data.expiresAt > request.time) &&
+                          (('friendshipId' in resource.data &&
+                            resource.data.friendshipId is string &&
+                            exists(/databases/$(database)/documents/friendships/$(resource.data.friendshipId)) &&
+                            get(/databases/$(database)/documents/friendships/$(resource.data.friendshipId)).data.status == 'ACTIVE') ||
+                           isActiveFriend(resource.data.sellerId)) &&
+                          request.resource.data.status == 'COMPLETED' &&
+                          request.resource.data.buyerId == request.auth.uid &&
+                          isValidTimestamp(request.resource.data.updatedAt) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt'])) ||
+                         // Action 3: Target friend refuses/declines an active listing
+                         (resource.data.status == 'ACTIVE' &&
+                          resource.data.sellerId != request.auth.uid &&
+                          resource.data.targetFriendId == request.auth.uid &&
+                          request.resource.data.status == 'DECLINED' &&
+                          isValidTimestamp(request.resource.data.updatedAt) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
                        );
 
       allow delete: if isSignedIn() &&
@@ -264,11 +456,93 @@ service cloud.firestore {
                        existing().sellerId == request.auth.uid;
     }
 
+    // --- /friend_gifts/{giftId} ---
+    // Friend-only card & coin gifts (daily limits of 5 cards/day & 600 coins/day also enforced on /users/{uid})
+    match /friend_gifts/{giftId} {
+      allow get: if isSignedIn() &&
+                    isValidId(giftId) &&
+                    (resource == null ||
+                     resource.data.senderId == request.auth.uid ||
+                     resource.data.recipientId == request.auth.uid);
+
+      // Participant-scoped list (zero get/exists calls)
+      allow list: if isSignedIn() &&
+                       (resource.data.senderId == request.auth.uid ||
+                        resource.data.recipientId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(giftId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().recipientId != request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['senderId', 'senderName', 'senderCode', 'recipientId', 'recipientName', 'recipientCode', 'friendshipId', 'giftType', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'senderName', 'senderCode', 'recipientId', 'recipientName', 'recipientCode', 'friendshipId', 'giftType', 'cardId', 'coins', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidFriendGift(incoming()) &&
+                       exists(/databases/$(database)/documents/friendships/$(incoming().friendshipId)) &&
+                       get(/databases/$(database)/documents/friendships/$(incoming().friendshipId)).data.status == 'ACTIVE' &&
+                       get(/databases/$(database)/documents/friendships/$(incoming().friendshipId)).data.memberIds.hasAll([incoming().senderId, incoming().recipientId]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(giftId) &&
+                       resource.data.status == 'PENDING' &&
+                       isValidTimestamp(request.resource.data.updatedAt) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       (
+                         (resource.data.recipientId == request.auth.uid && request.resource.data.status == 'CLAIMED') ||
+                         (resource.data.senderId == request.auth.uid && request.resource.data.status == 'CANCELLED')
+                       );
+
+      allow delete: if false;
+    }
+
     // --- /trade_history/{historyId} ---
     match /trade_history/{historyId} {
-      allow get, list: if isSignedIn() && resource.data.participantIds.hasAny([request.auth.uid]);
-      allow create: if isSignedIn() && incoming().participantIds.hasAny([request.auth.uid]);
+      allow get: if isSignedIn() && (resource == null || resource.data.participantIds.hasAny([request.auth.uid]));
+      allow list: if isSignedIn() && resource.data.participantIds.hasAny([request.auth.uid]);
+      allow create: if isSignedIn() &&
+                       isValidId(historyId) &&
+                       incoming().participantIds is list &&
+                       incoming().participantIds.hasAny([request.auth.uid]);
       allow update, delete: if false;
+    }
+
+    function isBattleMatchMetaUnchanged(req, res) {
+      return req.mode == res.mode &&
+             req.roomCode == res.roomCode &&
+             req.hostId == res.hostId &&
+             req.hostName == res.hostName &&
+             req.hostCode == res.hostCode &&
+             req.hostDeck == res.hostDeck &&
+             req.categories == res.categories &&
+             req.createdAt == res.createdAt;
+    }
+
+    function isValidBattleTurnMove(req, res, uid) {
+      let keys = req.diff(res).affectedKeys();
+      let isHost = res.hostId == uid;
+      let isGuest = res.guestId == uid;
+      let hLen = res.hostMoves.size();
+      let gLen = res.guestMoves.size();
+      let nextStatus = (req.hostMoves.size() == 5 && req.guestMoves.size() == 5) ? 'RESOLVED' : 'IN_PROGRESS';
+      return req.guestId == res.guestId &&
+             req.guestName == res.guestName &&
+             req.guestCode == res.guestCode &&
+             req.guestDeck == res.guestDeck &&
+             req.status == nextStatus &&
+             (
+               (isHost && isHostTurn(res) &&
+                req.guestMoves == res.guestMoves &&
+                req.hostMoves.size() == hLen + 1 &&
+                req.hostMoves[hLen] is string &&
+                req.hostMoves[hLen] in res.hostDeck &&
+                keys.hasOnly(['hostMoves', 'status', 'updatedAt'])) ||
+               (isGuest && isGuestTurn(res) &&
+                req.hostMoves == res.hostMoves &&
+                req.guestMoves.size() == gLen + 1 &&
+                req.guestMoves[gLen] is string &&
+                req.guestMoves[gLen] in res.guestDeck &&
+                keys.hasOnly(['guestMoves', 'status', 'updatedAt']))
+             );
     }
 
     // --- /battle_matches/{matchId} ---
@@ -289,33 +563,35 @@ service cloud.firestore {
                        isValidId(matchId) &&
                        incoming().hostId == request.auth.uid &&
                        incoming().status == 'WAITING' &&
-                       incoming().keys().hasAll(['mode', 'roomCode', 'status', 'hostId', 'hostName', 'hostCode', 'hostDeck', 'categories', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['mode', 'roomCode', 'status', 'hostId', 'hostName', 'hostCode', 'hostDeck', 'categories', 'createdAt', 'updatedAt']) &&
+                       incoming().hostMoves.size() == 0 &&
+                       incoming().guestMoves.size() == 0 &&
+                       incoming().keys().hasAll(['mode', 'roomCode', 'status', 'hostId', 'hostName', 'hostCode', 'hostDeck', 'categories', 'hostMoves', 'guestMoves', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['mode', 'roomCode', 'status', 'hostId', 'hostName', 'hostCode', 'hostDeck', 'categories', 'hostMoves', 'guestMoves', 'createdAt', 'updatedAt']) &&
                        isValidBattleMatch(incoming());
 
       allow update: if isSignedIn() &&
                        isValidId(matchId) &&
-                       isValidBattleMatch(incoming()) &&
-                       existing().status == 'WAITING' &&
-                       incoming().mode == existing().mode &&
-                       incoming().roomCode == existing().roomCode &&
-                       incoming().hostId == existing().hostId &&
-                       incoming().hostName == existing().hostName &&
-                       incoming().hostCode == existing().hostCode &&
-                       incoming().hostDeck == existing().hostDeck &&
-                       incoming().categories == existing().categories &&
-                       incoming().createdAt == existing().createdAt &&
+                       isBattleMatchMetaUnchanged(request.resource.data, resource.data) &&
+                       isValidBattleMatch(request.resource.data) &&
                        (
-                         // Host cancels waiting room
-                         (existing().hostId == request.auth.uid &&
-                          incoming().status == 'CANCELLED' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                         // Another authenticated player joins and resolves match
-                         (existing().hostId != request.auth.uid &&
-                          incoming().status == 'RESOLVED' &&
-                          incoming().guestId == request.auth.uid &&
-                          incoming().guestDeck is list && incoming().guestDeck.size() == 3 &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'guestId', 'guestName', 'guestCode', 'guestDeck', 'updatedAt']))
+                         (resource.data.status == 'WAITING' &&
+                          resource.data.hostId == request.auth.uid &&
+                          request.resource.data.status == 'CANCELLED' &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (resource.data.status == 'WAITING' &&
+                          resource.data.hostId != request.auth.uid &&
+                          request.resource.data.status == 'IN_PROGRESS' &&
+                          request.resource.data.guestId == request.auth.uid &&
+                          request.resource.data.guestDeck is list && request.resource.data.guestDeck.size() == 6 &&
+                          request.resource.data.hostMoves == resource.data.hostMoves &&
+                          request.resource.data.guestMoves == resource.data.guestMoves &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'guestId', 'guestName', 'guestCode', 'guestDeck', 'updatedAt'])) ||
+                         (resource.data.status == 'IN_PROGRESS' &&
+                          request.resource.data.status == 'CANCELLED' &&
+                          (resource.data.hostId == request.auth.uid || resource.data.guestId == request.auth.uid) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (resource.data.status == 'IN_PROGRESS' &&
+                          isValidBattleTurnMove(request.resource.data, resource.data, request.auth.uid))
                        );
 
       allow delete: if isSignedIn() &&

@@ -5,28 +5,42 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.config.AppConfig
 import com.example.data.CardRoster
+import com.example.model.AccountProgression
+import com.example.model.BattleHandCard
 import com.example.model.BattleMatch
 import com.example.model.BattleMode
+import com.example.model.BattleRoundResult
 import com.example.model.BattleSummary
 import com.example.model.BinderOwnershipFilter
 import com.example.model.BotDifficulty
 import com.example.model.BottomTab
+import com.example.model.DuelTurnPhase
+import com.example.model.FriendBinderState
+import com.example.model.FriendGift
 import com.example.model.HorrorCard
-import com.example.model.FriendChatMessage
 import com.example.model.FriendProfile
 import com.example.model.FriendRequest
+import com.example.model.GiftDraft
+import com.example.model.MarketSubTab
+import com.example.model.TradeDraft
 import com.example.model.TradeHistoryEntry
 import com.example.model.PackTier
 import com.example.model.PlayerProfile
 import com.example.model.PulledCard
 import com.example.model.Rarity
+import com.example.model.RoundOutcome
+import com.example.model.StatCategory
+import com.example.model.TRADE_REQUEST_NO_OFFER
 import com.example.model.TradeListing
+import com.example.model.XpRewardOutcome
 import com.example.service.GameService
-import com.example.service.buildPvpSummary
+import com.example.service.buildBattleSummaryFromRounds
+import com.example.service.chooseBotCard
+import com.example.service.resolveSingleRound
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,8 +49,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -60,7 +74,46 @@ sealed interface PackStage {
 sealed interface BattleStage {
     data object DeckSelect : BattleStage
     data class WaitingOpponent(val match: BattleMatch) : BattleStage
-    data class Clashing(val summary: BattleSummary, val currentRoundIndex: Int) : BattleStage
+    data class ActiveDuel(
+        val matchId: String?,
+        val viewerIsHost: Boolean,
+        val opponentName: String,
+        val modeLabel: String,
+        val winCoins: Int,
+        val lossCoins: Int,
+        val botDifficulty: BotDifficulty?,
+        val categories: List<StatCategory>,
+        val playerHand: List<BattleHandCard>,
+        val opponentHand: List<BattleHandCard>,
+        val usedPlayerSlots: Set<Int> = emptySet(),
+        val usedOpponentSlots: Set<Int> = emptySet(),
+        val currentRoundIndex: Int = 0,
+        val pendingPlayerCard: BattleHandCard? = null,
+        val pendingOpponentCard: BattleHandCard? = null,
+        val resolvedCurrentRound: BattleRoundResult? = null,
+        val completedRounds: List<BattleRoundResult> = emptyList(),
+        val isSubmittingMove: Boolean = false
+    ) : BattleStage {
+        val totalRounds: Int get() = categories.size.coerceAtLeast(1)
+        val currentCategory: StatCategory
+            get() = categories.getOrElse(currentRoundIndex) { StatCategory.entries[currentRoundIndex % StatCategory.entries.size] }
+        val playerLeadsThisRound: Boolean
+            get() = if (viewerIsHost) currentRoundIndex % 2 == 0 else currentRoundIndex % 2 == 1
+        val remainingPlayerHand: List<BattleHandCard>
+            get() = playerHand.filter { it.slotIndex !in usedPlayerSlots }
+        val remainingOpponentHand: List<BattleHandCard>
+            get() = opponentHand.filter { it.slotIndex !in usedOpponentSlots }
+        val turnPhase: DuelTurnPhase
+            get() = when {
+                resolvedCurrentRound != null -> DuelTurnPhase.ROUND_CLASH
+                playerLeadsThisRound && pendingPlayerCard == null -> DuelTurnPhase.YOUR_LEAD
+                playerLeadsThisRound && pendingPlayerCard != null -> DuelTurnPhase.WAITING_OPPONENT_COUNTER
+                !playerLeadsThisRound && pendingOpponentCard == null -> DuelTurnPhase.WAITING_OPPONENT_LEAD
+                else -> DuelTurnPhase.YOUR_COUNTER
+            }
+        val playerWins: Int get() = completedRounds.count { it.outcome == RoundOutcome.WIN }
+        val opponentWins: Int get() = completedRounds.count { it.outcome == RoundOutcome.LOSS }
+    }
     data class Finished(val summary: BattleSummary) : BattleStage
 }
 
@@ -112,8 +165,24 @@ class CryptDeckViewModel(
             initialValue = emptyMap()
         )
 
+    val wishlist: StateFlow<Set<String>> = gameService.observeWishlist()
+        .unwrapFirestoreErrors("wishlist")
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptySet()
+        )
+
     val trades: StateFlow<List<TradeListing>> = gameService.observeActiveTrades()
         .unwrapFirestoreErrors("trades")
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+
+    val friendGifts: StateFlow<List<FriendGift>> = gameService.observeFriendGifts()
+        .unwrapFirestoreErrors("friend gifts")
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -132,21 +201,6 @@ class CryptDeckViewModel(
         .unwrapFirestoreErrors("trade history")
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val _activeChatFriend = MutableStateFlow<FriendProfile?>(null)
-    val activeChatFriend: StateFlow<FriendProfile?> = _activeChatFriend.asStateFlow()
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val friendMessages: StateFlow<List<FriendChatMessage>> = _activeChatFriend
-        .flatMapLatest { friend ->
-            val fId = friend?.friendshipId.orEmpty()
-            if (fId.isBlank() || friend?.status != "ACTIVE") {
-                flowOf(emptyList())
-            } else {
-                gameService.observeFriendMessages(fId).unwrapFirestoreErrors("friend chat")
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
-
     // Session-scoped pull history. It starts empty for every signed-in UID and is only
     // populated when this account actually opens a pack; the UI must never use the
     // global catalog as a fake recent-pulls source.
@@ -161,8 +215,28 @@ class CryptDeckViewModel(
             initialValue = emptyList()
         )
 
-    private val _currentTab = MutableStateFlow(BottomTab.PACK)
+    private val _currentTab = MutableStateFlow(BottomTab.HOME)
     val currentTab: StateFlow<BottomTab> = _currentTab.asStateFlow()
+
+    private val _marketSubTab = MutableStateFlow(MarketSubTab.PACKS)
+    val marketSubTab: StateFlow<MarketSubTab> = _marketSubTab.asStateFlow()
+
+    private val _tradeDraft = MutableStateFlow<TradeDraft?>(null)
+    val tradeDraft: StateFlow<TradeDraft?> = _tradeDraft.asStateFlow()
+
+    private val _giftDraft = MutableStateFlow<GiftDraft?>(null)
+    val giftDraft: StateFlow<GiftDraft?> = _giftDraft.asStateFlow()
+
+    private val _tradeTargetBinder = MutableStateFlow<FriendBinderState?>(null)
+    val tradeTargetBinder: StateFlow<FriendBinderState?> = _tradeTargetBinder.asStateFlow()
+
+    private var tradeTargetBinderJob: Job? = null
+    private val autoReclaimingTradeIds = mutableSetOf<String>()
+
+    private val _inspectedFriendBinder = MutableStateFlow<FriendBinderState?>(null)
+    val inspectedFriendBinder: StateFlow<FriendBinderState?> = _inspectedFriendBinder.asStateFlow()
+
+    private var friendBinderJob: Job? = null
 
     private val _packStage = MutableStateFlow<PackStage>(PackStage.Idle)
     val packStage: StateFlow<PackStage> = _packStage.asStateFlow()
@@ -189,22 +263,42 @@ class CryptDeckViewModel(
     val battleStage: StateFlow<BattleStage> = _battleStage.asStateFlow()
 
     private var hostedMatchJob: Job? = null
+    private var botTurnJob: Job? = null
+    private var latestOnlineMatch: BattleMatch? = null
     private val awardedMatchIds = mutableSetOf<String>()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages = _messages.asSharedFlow()
 
+    private val _levelUpEvent = MutableStateFlow<XpRewardOutcome?>(null)
+    val levelUpEvent: StateFlow<XpRewardOutcome?> = _levelUpEvent.asStateFlow()
+
+    private fun handleXpOutcome(outcome: XpRewardOutcome) {
+        if (outcome.didLevelUp) {
+            _levelUpEvent.update { pending ->
+                if (pending == null) {
+                    outcome
+                } else {
+                    pending.copy(
+                        xpGained = pending.xpGained + outcome.xpGained,
+                        newTotalXp = outcome.newTotalXp,
+                        newLevel = maxOf(pending.newLevel, outcome.newLevel),
+                        levelUpCoinsEarned = pending.levelUpCoinsEarned + outcome.levelUpCoinsEarned,
+                        levelUpPacksEarned = pending.levelUpPacksEarned + outcome.levelUpPacksEarned,
+                        reason = outcome.reason
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissLevelUpEvent() {
+        _levelUpEvent.value = null
+    }
+
     init {
         viewModelScope.launch {
-            gameService.ensureInitialized()
-                .onSuccess {
-                    gameService.settleCompletedSellerTrades().onSuccess { count ->
-                        if (count > 0) {
-                            _messages.tryEmit("Settled $count completed friend trade(s)!")
-                        }
-                    }
-                }
-                .onFailure { err ->
+            gameService.ensureInitialized().onFailure { err ->
                 val firestoreError = generateSequence(err) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
@@ -218,10 +312,197 @@ class CryptDeckViewModel(
                 }
             }
         }
+        // Keep the user's single-document /friend_binders/{uid} showcase live-synced for accepted friends
+        viewModelScope.launch {
+            combine(
+                gameService.observeCollection(),
+                gameService.observeWishlist()
+            ) { col, wish -> col to wish }
+                .distinctUntilChanged()
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w("CryptDeckVM", "Friend binder auto-sync stream paused", firestoreError ?: error)
+                }
+                .collect { (col, wish) ->
+                    gameService.syncMyFriendBinder(col, wish)
+                }
+        }
+        // Automatically reclaim escrowed cards when a recipient refuses a trade
+        viewModelScope.launch {
+            trades.collect { list ->
+                val declinedMine = list.filter { it.isMine && it.status == "DECLINED" }
+                declinedMine.forEach { listing ->
+                    if (autoReclaimingTradeIds.add(listing.id)) {
+                        viewModelScope.launch {
+                            gameService.cancelTradeListing(listing.id)
+                                .onSuccess {
+                                    val msg = if (listing.isCardRequest) {
+                                        "Your card request to ${listing.targetFriendCode ?: "your friend"} was refused."
+                                    } else {
+                                        val cardName = catalog.value.firstOrNull { it.id == listing.offeredCardId }?.name ?: "card"
+                                        "Your trade was refused — $cardName returned to your Vault."
+                                    }
+                                    _messages.tryEmit(msg)
+                                }
+                                .onFailure {
+                                    autoReclaimingTradeIds.remove(listing.id)
+                                }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun selectTab(tab: BottomTab) {
         _currentTab.value = tab
+    }
+
+    fun selectMarketSubTab(subTab: MarketSubTab) {
+        _marketSubTab.value = subTab
+    }
+
+    fun openMarketTrades() {
+        _marketSubTab.value = MarketSubTab.TRADES
+        _currentTab.value = BottomTab.MARKET
+    }
+
+    fun requestTradeForCard(cardId: String) {
+        _tradeDraft.value = TradeDraft(wantedCardId = cardId)
+        _marketSubTab.value = MarketSubTab.TRADES
+        _currentTab.value = BottomTab.MARKET
+    }
+
+    fun startFriendTrade(
+        friendCode: String,
+        wantedCardId: String? = null,
+        offeredCardId: String? = null
+    ) {
+        closeFriendBinder()
+        _tradeDraft.value = TradeDraft(
+            targetFriendCode = friendCode,
+            wantedCardId = wantedCardId,
+            offeredCardId = offeredCardId
+        )
+        _marketSubTab.value = MarketSubTab.TRADES
+        _currentTab.value = BottomTab.MARKET
+    }
+
+    fun clearTradeDraft() {
+        _tradeDraft.value = null
+    }
+
+    fun startFriendGift(
+        friendId: String? = null,
+        cardId: String? = null,
+        preferCoins: Boolean = false
+    ) {
+        closeFriendBinder()
+        _giftDraft.value = GiftDraft(
+            friendId = friendId,
+            cardId = cardId,
+            preferCoins = preferCoins
+        )
+        _marketSubTab.value = MarketSubTab.TRADES
+        _currentTab.value = BottomTab.MARKET
+    }
+
+    fun clearGiftDraft() {
+        _giftDraft.value = null
+    }
+
+    fun loadTradeTargetBinder(friend: FriendProfile?) {
+        tradeTargetBinderJob?.cancel()
+        if (friend == null) {
+            _tradeTargetBinder.value = null
+            return
+        }
+        _tradeTargetBinder.value = FriendBinderState(friend = friend, isLoading = true)
+        tradeTargetBinderJob = viewModelScope.launch {
+            gameService.getFriendBinderSnapshot(friend.id)
+                .onSuccess { snap ->
+                    _tradeTargetBinder.value = FriendBinderState(
+                        friend = friend,
+                        collection = snap.collection,
+                        wishlist = snap.wishlist,
+                        isLoading = false,
+                        isNotSyncedYet = !snap.isSynced,
+                        errorMessage = null
+                    )
+                }
+                .onFailure { err ->
+                    _tradeTargetBinder.value = FriendBinderState(
+                        friend = friend,
+                        isLoading = false,
+                        errorMessage = err.message ?: "Unable to read ${friend.name}'s duplicates."
+                    )
+                }
+        }
+    }
+
+    fun toggleWishlist(cardId: String) {
+        val wasWishlisted = cardId in wishlist.value
+        val cardName = catalog.value.firstOrNull { it.id == cardId }?.name ?: "Card"
+        viewModelScope.launch {
+            gameService.toggleWishlist(cardId, currentlyWishlisted = wasWishlisted)
+                .onSuccess { nowWishlisted ->
+                    _messages.tryEmit(
+                        if (nowWishlisted) "Added $cardName to your wishlist."
+                        else "Removed $cardName from your wishlist."
+                    )
+                }
+                .onFailure { err ->
+                    _messages.tryEmit(err.message ?: "Unable to update wishlist.")
+                }
+        }
+    }
+
+    fun openFriendBinder(friend: FriendProfile) {
+        if (friend.status != "ACTIVE") {
+            _messages.tryEmit("You can only view binders of accepted friends.")
+            return
+        }
+        friendBinderJob?.cancel()
+        _inspectedFriendBinder.value = FriendBinderState(friend = friend, isLoading = true)
+        friendBinderJob = viewModelScope.launch {
+            gameService.observeFriendBinder(friend.id)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w("CryptDeckVM", "Failed to observe friend binder for ${friend.id}", firestoreError ?: error)
+                    val msg = if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                        "Unable to open ${friend.name}'s binder. Make sure you are still accepted friends."
+                    } else {
+                        (firestoreError ?: error).localizedMessage ?: "Unable to load ${friend.name}'s binder."
+                    }
+                    _inspectedFriendBinder.value = FriendBinderState(
+                        friend = friend,
+                        isLoading = false,
+                        errorMessage = msg
+                    )
+                }
+                .collect { snapshot ->
+                    _inspectedFriendBinder.value = FriendBinderState(
+                        friend = friend,
+                        collection = snapshot.collection,
+                        wishlist = snapshot.wishlist,
+                        isLoading = false,
+                        isNotSyncedYet = !snapshot.isSynced,
+                        errorMessage = null
+                    )
+                }
+        }
+    }
+
+    fun closeFriendBinder() {
+        friendBinderJob?.cancel()
+        friendBinderJob = null
+        _inspectedFriendBinder.value = null
     }
 
     fun selectPackTier(tier: PackTier) {
@@ -240,10 +521,11 @@ class CryptDeckViewModel(
                 useFreePack = useFreePack,
                 useTimedFreePack = useTimedFreePack
             )
-                .onSuccess { pulls ->
+                .onSuccess { outcome ->
+                    val pulls = outcome.pulls
                     _recentPullCardIds.value = (pulls.map { it.card.id } + _recentPullCardIds.value)
                         .distinct()
-                        .take(3)
+                        .take(12)
                     _selectedPackTier.value = if (useFreePack || useTimedFreePack) PackTier.STANDARD else tier
                     _packStage.value = PackStage.SealedReady(
                         tier = tier,
@@ -251,7 +533,11 @@ class CryptDeckViewModel(
                         isFreePack = useFreePack,
                         isTimedFreePack = useTimedFreePack
                     )
-                    _currentTab.value = BottomTab.PACK
+                    _currentTab.value = BottomTab.HOME
+                    handleXpOutcome(outcome.xpOutcome)
+                    if (outcome.xpOutcome.xpGained > 0) {
+                        _messages.tryEmit("+${outcome.xpOutcome.xpGained} XP earned from pack opening")
+                    }
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Unable to open pack.")
@@ -308,9 +594,10 @@ class CryptDeckViewModel(
     fun sacrificeDuplicate(cardId: String) {
         viewModelScope.launch {
             gameService.sacrificeDuplicate(cardId, catalog.value)
-                .onSuccess { gained ->
+                .onSuccess { outcome ->
                     val name = catalog.value.firstOrNull { it.id == cardId }?.name ?: "Card"
-                    _messages.tryEmit("Sacrificed $name for +$gained Soul Shards")
+                    handleXpOutcome(outcome.xpOutcome)
+                    _messages.tryEmit("Sacrificed $name for +${outcome.shardsEarned} Soul Shards · +${outcome.xpOutcome.xpGained} XP")
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Cannot sacrifice card.")
@@ -318,15 +605,52 @@ class CryptDeckViewModel(
         }
     }
 
-    fun claimDailyLoginBonus(onClaimed: () -> Unit) {
+    private val _isClaimingDailyReward = MutableStateFlow(false)
+    val isClaimingDailyReward: StateFlow<Boolean> = _isClaimingDailyReward.asStateFlow()
+
+    fun claimDailyLoginBonus(onClaimed: (com.example.service.DailyBonusOutcome) -> Unit = {}) {
+        if (_isClaimingDailyReward.value) return
         viewModelScope.launch {
-            gameService.claimDailyLoginBonus()
-                .onSuccess { gained ->
-                    _messages.tryEmit("Daily Crypt Tribute claimed! +$gained Coins")
-                    onClaimed()
+            _isClaimingDailyReward.value = true
+            try {
+                gameService.claimDailyLoginBonus()
+                    .onSuccess { outcome ->
+                        handleXpOutcome(outcome.xpOutcome)
+                        val rewardParts = buildList {
+                            if (outcome.freePacksEarned > 0) {
+                                add("+${outcome.freePacksEarned} Free Pack${if (outcome.freePacksEarned > 1) "s" else ""}")
+                            }
+                            if (outcome.coinsEarned > 0) add("+${com.example.model.formatCount(outcome.coinsEarned)} Coins")
+                            if (outcome.shardsEarned > 0) add("+${outcome.shardsEarned} Shards")
+                            add("+${outcome.xpOutcome.xpGained} XP")
+                        }.joinToString(" · ")
+                        _messages.tryEmit("Day ${outcome.dayNumber} claimed (${outcome.rewardTitle}): $rewardParts")
+                        onClaimed(outcome)
+                    }
+                    .onFailure { err ->
+                        _messages.tryEmit(err.message ?: "Could not claim daily reward.")
+                    }
+            } finally {
+                _isClaimingDailyReward.value = false
+            }
+        }
+    }
+
+    fun claimChallenge(challengeId: String) {
+        viewModelScope.launch {
+            val ownedUniqueCount = catalog.value.count { (collection.value[it.id] ?: 0) > 0 }
+            val activeFriendsCount = friends.value.count { it.status == "ACTIVE" }
+            gameService.claimChallenge(
+                challengeId = challengeId,
+                ownedUniqueCount = ownedUniqueCount,
+                activeFriendsCount = activeFriendsCount
+            )
+                .onSuccess { xpOutcome ->
+                    handleXpOutcome(xpOutcome)
+                    _messages.tryEmit("${xpOutcome.reason} claimed! +${xpOutcome.xpGained} XP")
                 }
                 .onFailure { err ->
-                    _messages.tryEmit(err.message ?: "Could not claim daily tribute.")
+                    _messages.tryEmit(err.message ?: "Could not claim challenge.")
                 }
         }
     }
@@ -380,10 +704,28 @@ class CryptDeckViewModel(
             _messages.tryEmit("Select ${AppConfig.BATTLE_DECK_SIZE} cards first.")
             return
         }
+        hostedMatchJob?.cancel()
+        hostedMatchJob = null
+        botTurnJob?.cancel()
+        botTurnJob = null
+        latestOnlineMatch = null
+
         viewModelScope.launch {
-            gameService.submitBattle(deck, catalog.value, _botDifficulty.value)
-                .onSuccess { summary ->
-                    _battleStage.value = BattleStage.Clashing(summary, currentRoundIndex = 0)
+            gameService.prepareBotBattle(deck, catalog.value, _botDifficulty.value)
+                .onSuccess { setup ->
+                    _battleStage.value = BattleStage.ActiveDuel(
+                        matchId = null,
+                        viewerIsHost = true,
+                        opponentName = setup.difficulty.rivalName,
+                        modeLabel = "Bot · ${setup.difficulty.label}",
+                        winCoins = setup.difficulty.winCoins,
+                        lossCoins = setup.difficulty.lossCoins,
+                        botDifficulty = setup.difficulty,
+                        categories = setup.categories,
+                        playerHand = setup.playerHand,
+                        opponentHand = setup.opponentHand,
+                        currentRoundIndex = 0
+                    )
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Could not start battle.")
@@ -398,14 +740,14 @@ class CryptDeckViewModel(
             return
         }
         viewModelScope.launch {
-            gameService.findOrCreatePublicMatch(deck, catalog.value)
-                .onSuccess { (match, summary) ->
-                    if (summary != null) {
-                        awardedMatchIds.add(match.id)
-                        _battleStage.value = BattleStage.Clashing(summary, currentRoundIndex = 0)
+            gameService.findOrCreatePublicMatch(deck)
+                .onSuccess { match ->
+                    if (match.status == "IN_PROGRESS") {
+                        enterOnlineDuel(match, viewerIsHost = false)
+                        watchOnlineMatch(match.id, viewerIsHost = false)
                     } else {
                         _battleStage.value = BattleStage.WaitingOpponent(match)
-                        watchHostedMatch(match.id)
+                        watchOnlineMatch(match.id, viewerIsHost = true)
                     }
                 }
                 .onFailure { err ->
@@ -424,7 +766,7 @@ class CryptDeckViewModel(
             gameService.createFriendMatch(deck)
                 .onSuccess { match ->
                     _battleStage.value = BattleStage.WaitingOpponent(match)
-                    watchHostedMatch(match.id)
+                    watchOnlineMatch(match.id, viewerIsHost = true)
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Could not create friend duel.")
@@ -439,10 +781,10 @@ class CryptDeckViewModel(
             return
         }
         viewModelScope.launch {
-            gameService.joinFriendMatchByCode(roomCode, deck, catalog.value)
-                .onSuccess { (match, summary) ->
-                    awardedMatchIds.add(match.id)
-                    _battleStage.value = BattleStage.Clashing(summary, currentRoundIndex = 0)
+            gameService.joinFriendMatchByCode(roomCode, deck)
+                .onSuccess { match ->
+                    enterOnlineDuel(match, viewerIsHost = false)
+                    watchOnlineMatch(match.id, viewerIsHost = false)
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Could not join friend duel.")
@@ -457,10 +799,10 @@ class CryptDeckViewModel(
             return
         }
         viewModelScope.launch {
-            gameService.joinMatchById(matchId, deck, catalog.value)
-                .onSuccess { (match, summary) ->
-                    awardedMatchIds.add(match.id)
-                    _battleStage.value = BattleStage.Clashing(summary, currentRoundIndex = 0)
+            gameService.joinMatchById(matchId, deck)
+                .onSuccess { match ->
+                    enterOnlineDuel(match, viewerIsHost = false)
+                    watchOnlineMatch(match.id, viewerIsHost = false)
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Could not join match.")
@@ -468,14 +810,103 @@ class CryptDeckViewModel(
         }
     }
 
+    fun playDuelCard(handCard: BattleHandCard) {
+        val current = _battleStage.value as? BattleStage.ActiveDuel ?: return
+        if (current.isSubmittingMove) return
+        if (current.turnPhase != DuelTurnPhase.YOUR_LEAD && current.turnPhase != DuelTurnPhase.YOUR_COUNTER) return
+        if (handCard.slotIndex in current.usedPlayerSlots) return
+
+        // Online PvP move
+        if (current.matchId != null) {
+            _battleStage.value = current.copy(isSubmittingMove = true)
+            viewModelScope.launch {
+                gameService.submitPvpMove(current.matchId, handCard.card.id)
+                    .onSuccess { updatedMatch ->
+                        latestOnlineMatch = updatedMatch
+                        syncOnlineMatchIntoDuel(updatedMatch)
+                    }
+                    .onFailure { err ->
+                        val latest = _battleStage.value as? BattleStage.ActiveDuel
+                        if (latest != null) {
+                            _battleStage.value = latest.copy(isSubmittingMove = false)
+                        }
+                        _messages.tryEmit(err.message ?: "Could not play card.")
+                    }
+            }
+            return
+        }
+
+        // Bot duel move
+        val difficulty = current.botDifficulty ?: BotDifficulty.HUNTER
+        val nextUsedPlayer = current.usedPlayerSlots + handCard.slotIndex
+        if (current.turnPhase == DuelTurnPhase.YOUR_LEAD) {
+            // Player leads first -> reveal player card, then bot evaluates & counters
+            val afterLead = current.copy(
+                usedPlayerSlots = nextUsedPlayer,
+                pendingPlayerCard = handCard
+            )
+            _battleStage.value = afterLead
+
+            botTurnJob?.cancel()
+            botTurnJob = viewModelScope.launch {
+                delay(520L)
+                val live = _battleStage.value as? BattleStage.ActiveDuel ?: return@launch
+                if (live.currentRoundIndex != afterLead.currentRoundIndex || live.resolvedCurrentRound != null) return@launch
+                val botPick = chooseBotCard(
+                    remainingBotHand = live.remainingOpponentHand,
+                    category = live.currentCategory,
+                    difficulty = difficulty,
+                    revealedPlayerCard = handCard.card
+                )
+                val result = resolveSingleRound(
+                    roundNumber = live.currentRoundIndex + 1,
+                    statCategory = live.currentCategory,
+                    playerCard = handCard.card,
+                    opponentCard = botPick.card,
+                    playerLed = true
+                )
+                _battleStage.value = live.copy(
+                    usedOpponentSlots = live.usedOpponentSlots + botPick.slotIndex,
+                    pendingOpponentCard = botPick,
+                    resolvedCurrentRound = result,
+                    completedRounds = live.completedRounds + result
+                )
+            }
+        } else {
+            // Player counters revealed bot lead card -> immediately clash!
+            val oppCard = current.pendingOpponentCard ?: return
+            val result = resolveSingleRound(
+                roundNumber = current.currentRoundIndex + 1,
+                statCategory = current.currentCategory,
+                playerCard = handCard.card,
+                opponentCard = oppCard.card,
+                playerLed = false
+            )
+            _battleStage.value = current.copy(
+                usedPlayerSlots = nextUsedPlayer,
+                pendingPlayerCard = handCard,
+                resolvedCurrentRound = result,
+                completedRounds = current.completedRounds + result
+            )
+        }
+    }
+
     fun cancelWaitingMatch() {
         val current = _battleStage.value
         hostedMatchJob?.cancel()
         hostedMatchJob = null
+        botTurnJob?.cancel()
+        botTurnJob = null
+        latestOnlineMatch = null
         _battleStage.value = BattleStage.DeckSelect
-        if (current is BattleStage.WaitingOpponent) {
+        val matchIdToCancel = when (current) {
+            is BattleStage.WaitingOpponent -> current.match.id
+            is BattleStage.ActiveDuel -> current.matchId
+            else -> null
+        }
+        if (matchIdToCancel != null) {
             viewModelScope.launch {
-                gameService.cancelBattleMatch(current.match.id)
+                gameService.cancelBattleMatch(matchIdToCancel)
                     .onFailure { err ->
                         _messages.tryEmit(err.message ?: "Could not cancel duel.")
                     }
@@ -483,50 +914,216 @@ class CryptDeckViewModel(
         }
     }
 
-    private fun watchHostedMatch(matchId: String) {
+    private fun enterOnlineDuel(match: BattleMatch, viewerIsHost: Boolean) {
+        botTurnJob?.cancel()
+        botTurnJob = null
+        latestOnlineMatch = match
+
+        val allCards = catalog.value
+        val byId = allCards.associateBy { it.id }
+        val hostCards = match.hostDeck.mapIndexedNotNull { idx, id ->
+            (byId[id] ?: CardRoster.getById(id, allCards))?.let { BattleHandCard(idx, it) }
+        }
+        val guestCards = match.guestDeck.orEmpty().mapIndexedNotNull { idx, id ->
+            (byId[id] ?: CardRoster.getById(id, allCards))?.let { BattleHandCard(idx, it) }
+        }
+        val categories = match.categories.mapNotNull { raw ->
+            StatCategory.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+        }.ifEmpty { StatCategory.entries.take(AppConfig.BATTLE_ROUNDS) }
+
+        val opponentName = if (viewerIsHost) {
+            match.guestName?.ifBlank { "Challenger" } ?: "Challenger"
+        } else {
+            match.hostName.ifBlank { "Host" }
+        }
+        val modeLabel = if (match.mode == "FRIEND") "Friend Duel · ${match.roomCode}" else "Quick Match · Online"
+
+        val duel = BattleStage.ActiveDuel(
+            matchId = match.id,
+            viewerIsHost = viewerIsHost,
+            opponentName = opponentName,
+            modeLabel = modeLabel,
+            winCoins = AppConfig.BATTLE_PVP_WIN_COINS,
+            lossCoins = AppConfig.BATTLE_PVP_LOSS_COINS,
+            botDifficulty = null,
+            categories = categories,
+            playerHand = if (viewerIsHost) hostCards else guestCards,
+            opponentHand = if (viewerIsHost) guestCards else hostCards,
+            currentRoundIndex = 0
+        )
+        _battleStage.value = duel
+        syncOnlineMatchIntoDuel(match)
+    }
+
+    private fun watchOnlineMatch(matchId: String, viewerIsHost: Boolean) {
         hostedMatchJob?.cancel()
         hostedMatchJob = viewModelScope.launch {
             gameService.observeMatch(matchId)
                 .unwrapFirestoreErrors("match room")
                 .collect { match ->
                     if (match == null || match.status == "CANCELLED") {
-                        if (_battleStage.value is BattleStage.WaitingOpponent) {
+                        val stage = _battleStage.value
+                        if (stage is BattleStage.WaitingOpponent || (stage is BattleStage.ActiveDuel && stage.matchId == matchId)) {
+                            _messages.tryEmit("The duel was cancelled.")
                             _battleStage.value = BattleStage.DeckSelect
                         }
+                        latestOnlineMatch = null
                         return@collect
                     }
-                    if (match.status == "RESOLVED" && !match.guestDeck.isNullOrEmpty()) {
-                        val summary = buildPvpSummary(
-                            match = match,
-                            viewerIsHost = true,
-                            catalog = catalog.value
-                        )
-                        if (awardedMatchIds.add(match.id)) {
-                            gameService.recordPvpOutcome(summary.isVictory)
+                    latestOnlineMatch = match
+                    when (val stage = _battleStage.value) {
+                        is BattleStage.WaitingOpponent -> {
+                            if (match.status == "IN_PROGRESS" || match.status == "RESOLVED") {
+                                enterOnlineDuel(match, viewerIsHost = viewerIsHost)
+                            }
                         }
-                        _battleStage.value = BattleStage.Clashing(summary, currentRoundIndex = 0)
-                        hostedMatchJob?.cancel()
-                        hostedMatchJob = null
+                        is BattleStage.ActiveDuel -> {
+                            if (stage.matchId == match.id) {
+                                syncOnlineMatchIntoDuel(match)
+                            }
+                        }
+                        else -> Unit
                     }
                 }
         }
     }
 
-    fun advanceBattleRound() {
-        val stage = _battleStage.value
-        if (stage is BattleStage.Clashing) {
-            val next = stage.currentRoundIndex + 1
-            if (next < stage.summary.rounds.size) {
-                _battleStage.value = stage.copy(currentRoundIndex = next)
-            } else {
-                _battleStage.value = BattleStage.Finished(stage.summary)
+    private fun mapMovesToHandSlots(
+        hand: List<BattleHandCard>,
+        moves: List<String>
+    ): List<BattleHandCard> {
+        val used = mutableSetOf<Int>()
+        return moves.mapNotNull { cardId ->
+            val slot = hand.firstOrNull { it.card.id == cardId && it.slotIndex !in used }
+                ?: hand.firstOrNull { it.slotIndex !in used }
+            if (slot != null) {
+                used.add(slot.slotIndex)
             }
+            slot
+        }
+    }
+
+    private fun syncOnlineMatchIntoDuel(match: BattleMatch) {
+        val current = _battleStage.value as? BattleStage.ActiveDuel ?: return
+        if (current.matchId != match.id) return
+
+        val r = current.currentRoundIndex
+        val myMoves = if (current.viewerIsHost) match.hostMoves else match.guestMoves
+        val oppMoves = if (current.viewerIsHost) match.guestMoves else match.hostMoves
+
+        val mySlotsUpToRound = mapMovesToHandSlots(current.playerHand, myMoves.take(r + 1))
+        val oppSlotsUpToRound = mapMovesToHandSlots(current.opponentHand, oppMoves.take(r + 1))
+
+        val myCardForRound = mySlotsUpToRound.getOrNull(r)
+        val oppCardForRound = oppSlotsUpToRound.getOrNull(r)
+
+        val resolvedCount = minOf(mySlotsUpToRound.size, oppSlotsUpToRound.size)
+        val completed = (0 until resolvedCount).map { idx ->
+            val cat = current.categories.getOrElse(idx) { StatCategory.entries[idx % StatCategory.entries.size] }
+            val pLed = if (current.viewerIsHost) idx % 2 == 0 else idx % 2 == 1
+            resolveSingleRound(
+                roundNumber = idx + 1,
+                statCategory = cat,
+                playerCard = mySlotsUpToRound[idx].card,
+                opponentCard = oppSlotsUpToRound[idx].card,
+                playerLed = pLed
+            )
+        }
+        val currentResolved = completed.getOrNull(r)
+
+        _battleStage.value = current.copy(
+            usedPlayerSlots = mySlotsUpToRound.map { it.slotIndex }.toSet(),
+            usedOpponentSlots = oppSlotsUpToRound.map { it.slotIndex }.toSet(),
+            pendingPlayerCard = myCardForRound,
+            pendingOpponentCard = oppCardForRound,
+            resolvedCurrentRound = currentResolved,
+            completedRounds = completed,
+            isSubmittingMove = false
+        )
+    }
+
+    fun advanceBattleRound() {
+        val stage = _battleStage.value as? BattleStage.ActiveDuel ?: return
+        if (stage.resolvedCurrentRound == null) return
+
+        val nextIndex = stage.currentRoundIndex + 1
+        if (nextIndex < stage.totalRounds) {
+            val advanced = stage.copy(
+                currentRoundIndex = nextIndex,
+                pendingPlayerCard = null,
+                pendingOpponentCard = null,
+                resolvedCurrentRound = null,
+                isSubmittingMove = false
+            )
+            _battleStage.value = advanced
+
+            if (advanced.matchId != null) {
+                latestOnlineMatch?.let { syncOnlineMatchIntoDuel(it) }
+            } else if (!advanced.playerLeadsThisRound) {
+                scheduleBotLead(advanced)
+            }
+        } else {
+            val summary = buildBattleSummaryFromRounds(
+                rounds = stage.completedRounds,
+                opponentName = stage.opponentName,
+                modeLabel = stage.modeLabel,
+                winCoins = stage.winCoins,
+                lossCoins = stage.lossCoins
+            )
+            val awardKey = stage.matchId ?: "bot_${System.currentTimeMillis()}"
+            if (awardedMatchIds.add(awardKey)) {
+                viewModelScope.launch {
+                    gameService.recordBattleOutcome(
+                        isVictory = summary.isVictory,
+                        isDraw = summary.isDraw,
+                        coinsAwarded = summary.coinsAwarded
+                    ).onSuccess { xpOutcome ->
+                        handleXpOutcome(xpOutcome)
+                        _messages.tryEmit("+${xpOutcome.xpGained} XP earned from battle")
+                    }
+                }
+            }
+            hostedMatchJob?.cancel()
+            hostedMatchJob = null
+            botTurnJob?.cancel()
+            botTurnJob = null
+            latestOnlineMatch = null
+            _battleStage.value = BattleStage.Finished(summary)
+        }
+    }
+
+    private fun scheduleBotLead(duel: BattleStage.ActiveDuel) {
+        val difficulty = duel.botDifficulty ?: BotDifficulty.HUNTER
+        botTurnJob?.cancel()
+        botTurnJob = viewModelScope.launch {
+            delay(480L)
+            val live = _battleStage.value as? BattleStage.ActiveDuel ?: return@launch
+            if (live.currentRoundIndex != duel.currentRoundIndex || live.pendingOpponentCard != null) return@launch
+            val botLead = chooseBotCard(
+                remainingBotHand = live.remainingOpponentHand,
+                category = live.currentCategory,
+                difficulty = difficulty,
+                revealedPlayerCard = null
+            )
+            _battleStage.value = live.copy(
+                usedOpponentSlots = live.usedOpponentSlots + botLead.slotIndex,
+                pendingOpponentCard = botLead
+            )
         }
     }
 
     fun returnToDeckSelect(keepDeck: Boolean = true) {
+        val current = _battleStage.value
         hostedMatchJob?.cancel()
         hostedMatchJob = null
+        botTurnJob?.cancel()
+        botTurnJob = null
+        latestOnlineMatch = null
+        if (current is BattleStage.ActiveDuel && current.matchId != null) {
+            viewModelScope.launch {
+                gameService.cancelBattleMatch(current.matchId)
+            }
+        }
         if (!keepDeck) _selectedDeck.value = emptyList()
         _battleStage.value = BattleStage.DeckSelect
     }
@@ -540,11 +1137,13 @@ class CryptDeckViewModel(
     ) {
         viewModelScope.launch {
             gameService.createTradeListing(offeredCardId, wantedCardId, wantedCoins, targetFriendCode)
-                .onSuccess {
-                    val label = if (!targetFriendCode.isNullOrBlank()) {
-                        "Direct trade sent to ${targetFriendCode.uppercase()}"
-                    } else {
-                        "Listing posted to Marketplace"
+                .onSuccess { outcome ->
+                    handleXpOutcome(outcome.xpOutcome)
+                    val isRequest = offeredCardId == TRADE_REQUEST_NO_OFFER
+                    val label = when {
+                        isRequest && !targetFriendCode.isNullOrBlank() -> "Card request sent to ${targetFriendCode.uppercase()} · +${outcome.xpOutcome.xpGained} XP"
+                        !targetFriendCode.isNullOrBlank() -> "Direct trade sent to ${targetFriendCode.uppercase()} · +${outcome.xpOutcome.xpGained} XP"
+                        else -> "Listing posted · +${outcome.xpOutcome.xpGained} XP"
                     }
                     _messages.tryEmit(label)
                     onSuccess()
@@ -559,7 +1158,7 @@ class CryptDeckViewModel(
         viewModelScope.launch {
             gameService.cancelTradeListing(listingId)
                 .onSuccess {
-                    _messages.tryEmit("Trade cancelled. Card returned to Binder.")
+                    _messages.tryEmit("Trade cancelled and card returned to your Vault.")
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Unable to cancel trade.")
@@ -567,15 +1166,105 @@ class CryptDeckViewModel(
         }
     }
 
+    fun declineTradeListing(listingId: String) {
+        viewModelScope.launch {
+            gameService.declineTradeListing(listingId)
+                .onSuccess {
+                    _messages.tryEmit("Trade refused.")
+                }
+                .onFailure { err ->
+                    _messages.tryEmit(err.message ?: "Unable to refuse trade.")
+                }
+        }
+    }
+
     fun acceptTrade(listingId: String) {
         viewModelScope.launch {
             gameService.acceptTrade(listingId)
-                .onSuccess { listing ->
-                    val name = catalog.value.firstOrNull { it.id == listing.offeredCardId }?.name ?: "card"
-                    _messages.tryEmit("Trade complete! Received $name.")
+                .onSuccess { outcome ->
+                    handleXpOutcome(outcome.xpOutcome)
+                    val listing = outcome.listing
+                    if (listing.isCardRequest) {
+                        val wantedName = catalog.value.firstOrNull { it.id == listing.wantedCardId }?.name ?: "card"
+                        _messages.tryEmit("Sent $wantedName to ${listing.sellerName}! +${outcome.xpOutcome.xpGained} XP")
+                    } else {
+                        val name = catalog.value.firstOrNull { it.id == listing.offeredCardId }?.name ?: "card"
+                        _messages.tryEmit("Trade complete! Received $name · +${outcome.xpOutcome.xpGained} XP")
+                    }
                 }
                 .onFailure { err ->
                     _messages.tryEmit(err.message ?: "Trade failed.")
+                }
+        }
+    }
+
+    fun sendCardGift(
+        friendId: String,
+        cardId: String,
+        message: String? = null,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            gameService.sendCardGift(friendId, cardId, message)
+                .onSuccess { outcome ->
+                    handleXpOutcome(outcome.xpOutcome)
+                    val cardName = catalog.value.firstOrNull { it.id == cardId }?.name ?: "Card"
+                    _messages.tryEmit("Gifted $cardName to ${outcome.gift.recipientName}! +${outcome.xpOutcome.xpGained} XP")
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _messages.tryEmit(err.message ?: "Unable to send card gift.")
+                }
+        }
+    }
+
+    fun sendCoinGift(
+        friendId: String,
+        coins: Int,
+        message: String? = null,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            gameService.sendCoinGift(friendId, coins, message)
+                .onSuccess { outcome ->
+                    handleXpOutcome(outcome.xpOutcome)
+                    _messages.tryEmit("Gifted $coins Coins to ${outcome.gift.recipientName}! +${outcome.xpOutcome.xpGained} XP")
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _messages.tryEmit(err.message ?: "Unable to send coin gift.")
+                }
+        }
+    }
+
+    fun claimFriendGift(giftId: String) {
+        viewModelScope.launch {
+            gameService.claimFriendGift(giftId)
+                .onSuccess { outcome ->
+                    outcome.xpOutcome?.let { handleXpOutcome(it) }
+                    val gift = outcome.gift
+                    if (gift.isCardGift) {
+                        val cardName = catalog.value.firstOrNull { it.id == gift.cardId }?.name ?: "Card"
+                        val suffix = if (outcome.discoveredNewCard) " (NEW! +${AccountProgression.XP_NEW_CARD_DISCOVERED} XP)" else ""
+                        _messages.tryEmit("Claimed $cardName from ${gift.senderName}$suffix")
+                    } else {
+                        _messages.tryEmit("Claimed +${gift.coins ?: 0} Coins from ${gift.senderName}!")
+                    }
+                }
+                .onFailure { err ->
+                    _messages.tryEmit(err.message ?: "Unable to claim gift.")
+                }
+        }
+    }
+
+    fun cancelFriendGift(giftId: String) {
+        viewModelScope.launch {
+            gameService.cancelFriendGift(giftId)
+                .onSuccess {
+                    _messages.tryEmit("Gift cancelled and returned to your account.")
+                }
+                .onFailure { err ->
+                    _messages.tryEmit(err.message ?: "Unable to cancel gift.")
                 }
         }
     }
@@ -599,34 +1288,32 @@ class CryptDeckViewModel(
     fun blockFriend(friendId: String) {
         viewModelScope.launch {
             gameService.blockFriend(friendId)
-                .onSuccess {
-                    if (_activeChatFriend.value?.id == friendId) {
-                        _activeChatFriend.value = null
-                    }
-                    _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.")
-                }
+                .onSuccess { _messages.tryEmit("Friend blocked. Existing friend trades are no longer usable.") }
                 .onFailure { _messages.tryEmit(it.message ?: "Could not block friend.") }
         }
     }
 
-    fun openFriendChat(friend: FriendProfile) {
-        _activeChatFriend.value = friend
-    }
-
-    fun closeFriendChat() {
-        _activeChatFriend.value = null
-    }
-
-    fun sendFriendMessage(text: String) {
-        val friendshipId = _activeChatFriend.value?.friendshipId.orEmpty()
-        if (friendshipId.isBlank()) return
+    fun claimFriendMilestoneReward() {
         viewModelScope.launch {
-            gameService.sendFriendMessage(friendshipId, text)
-                .onFailure { _messages.tryEmit(it.message ?: "Could not send message.") }
+            gameService.claimFriendMilestoneReward()
+                .onSuccess { coins ->
+                    _messages.tryEmit("5-Friend Milestone unlocked! +${coins} Coins")
+                }
+                .onFailure { _messages.tryEmit(it.message ?: "Unable to claim milestone reward.") }
         }
     }
 
-    fun notifyMessage(message: String) {
-        _messages.tryEmit(message)
+    fun bulkBurnDuplicates(cardIds: Set<String>) {
+        viewModelScope.launch {
+            gameService.bulkSacrificeDuplicates(cardIds, catalog.value)
+                .onSuccess { outcome ->
+                    handleXpOutcome(outcome.xpOutcome)
+                    val summary = outcome.summary
+                    _messages.tryEmit(
+                        "Burned ${summary.cardsBurned} duplicate${if (summary.cardsBurned == 1) "" else "s"} for +${summary.shardsEarned} Soul Shards · +${outcome.xpOutcome.xpGained} XP"
+                    )
+                }
+                .onFailure { _messages.tryEmit(it.message ?: "Could not bulk burn duplicates.") }
+        }
     }
 }

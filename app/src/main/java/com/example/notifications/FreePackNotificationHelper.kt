@@ -29,9 +29,12 @@ object FreePackNotificationHelper {
 
     const val CHANNEL_COUNTDOWN = "hexdeck_free_pack_countdown"
     const val CHANNEL_READY = "hexdeck_free_pack_ready"
+    const val CHANNEL_TRADES = "hexdeck_trade_alerts"
 
     private const val NOTIFICATION_ID_COUNTDOWN = 4101
     private const val NOTIFICATION_ID_READY = 4102
+    private const val NOTIFICATION_ID_TRADE = 4103
+    private const val NOTIFICATION_ID_GIFT = 4104
     private const val REQUEST_CODE_ALARM = 4201
     private const val REQUEST_CODE_OPEN_APP = 4202
 
@@ -57,8 +60,18 @@ object FreePackNotificationHelper {
             enableVibration(true)
         }
 
+        val tradeChannel = NotificationChannel(
+            CHANNEL_TRADES,
+            "Trade & Gift Requests",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Notifies you when a friend sends you a trade request or gift."
+            enableVibration(true)
+        }
+
         manager.createNotificationChannel(countdownChannel)
         manager.createNotificationChannel(readyChannel)
+        manager.createNotificationChannel(tradeChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -189,6 +202,52 @@ object FreePackNotificationHelper {
             NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID_READY, notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification permission missing when posting ready alert", e)
+        }
+    }
+
+    fun showIncomingTradeNotification(context: Context, sellerName: String, summary: String) {
+        ensureChannels(context)
+        val appContext = context.applicationContext
+        if (!hasNotificationPermission(appContext)) return
+
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_TRADES)
+            .setSmallIcon(R.drawable.ic_notification_pack)
+            .setContentTitle("New Trade Request from $sellerName")
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setAutoCancel(true)
+            .setContentIntent(buildOpenAppPendingIntent(appContext))
+            .build()
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID_TRADE, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission missing when posting trade alert", e)
+        }
+    }
+
+    fun showIncomingGiftNotification(context: Context, senderName: String, summary: String) {
+        ensureChannels(context)
+        val appContext = context.applicationContext
+        if (!hasNotificationPermission(appContext)) return
+
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_TRADES)
+            .setSmallIcon(R.drawable.ic_notification_pack)
+            .setContentTitle("New Friend Gift from $senderName")
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setAutoCancel(true)
+            .setContentIntent(buildOpenAppPendingIntent(appContext))
+            .build()
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID_GIFT, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission missing when posting gift alert", e)
         }
     }
 

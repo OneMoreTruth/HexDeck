@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +58,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
@@ -67,17 +70,24 @@ import com.example.model.BattleMatch
 import com.example.model.BattleMode
 import com.example.model.BotDifficulty
 import com.example.model.HorrorCard
+import com.example.ui.components.FitButtonText
+import com.example.ui.components.HexDeckTokens
 import com.example.ui.components.HorrorCardView
-import com.example.ui.theme.AshGray
-import com.example.ui.theme.BoneWhite
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.CoinGold
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.CryptSurface
-import com.example.ui.theme.DeepCrimson
-import com.example.ui.theme.Obsidian
+import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.SecondaryActionButton
+import com.example.ui.theme.AntiqueBorder
+import com.example.ui.theme.BloodRed
+import com.example.ui.theme.BrightCrimson
+import com.example.ui.theme.HexBackground
+import com.example.ui.theme.HexBorder
+import com.example.ui.theme.HexSurface
+import com.example.ui.theme.HexSurfaceHigh
+import com.example.ui.theme.PirataOneFontFamily
 import com.example.ui.theme.SuccessEmerald
-import com.example.ui.theme.ZincBorder
+import com.example.ui.theme.TarnishedGold
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
 @Composable
 fun BattleModeSelector(
@@ -85,12 +95,14 @@ fun BattleModeSelector(
     onSelectMode: (BattleMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val outerShape = RoundedCornerShape(HexDeckTokens.TileCorner)
+    val itemShape = RoundedCornerShape(HexDeckTokens.ButtonCorner)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Obsidian)
-            .border(1.dp, ZincBorder, RoundedCornerShape(14.dp))
+            .clip(outerShape)
+            .background(HexBackground)
+            .border(1.dp, AntiqueBorder.copy(alpha = 0.65f), outerShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -104,10 +116,18 @@ fun BattleModeSelector(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) CrimsonPrimary else Color.Transparent)
-                    .clickable { onSelectMode(mode) }
+                    .height(44.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(itemShape)
+                    .background(if (selected) BloodRed else Color.Transparent)
+                    .then(
+                        if (selected) {
+                            Modifier.border(0.9.dp, BrightCrimson.copy(alpha = 0.55f), itemShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(role = Role.Tab) { onSelectMode(mode) }
                     .padding(horizontal = 6.dp)
                     .testTag("battle_mode_${mode.name.lowercase()}"),
                 horizontalArrangement = Arrangement.Center,
@@ -116,20 +136,19 @@ fun BattleModeSelector(
                 Icon(
                     imageVector = icon,
                     contentDescription = mode.label,
-                    tint = if (selected) BoneWhite else AshGray,
+                    tint = if (selected) TextPrimary else TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
+                Spacer(modifier = Modifier.width(4.dp))
+                FitButtonText(
                     text = mode.label.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = if (selected) BoneWhite else AshGray,
+                        color = if (selected) TextPrimary else TextSecondary,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 10.sp,
-                        letterSpacing = 0.8.sp
+                        letterSpacing = 0.5.sp
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    minFontSize = 7.5.sp
                 )
             }
         }
@@ -153,61 +172,55 @@ fun BotModePanel(
                 val selected = diff == selectedDifficulty
                 val accent = when (diff) {
                     BotDifficulty.NOVICE -> SuccessEmerald
-                    BotDifficulty.HUNTER -> CoinGold
-                    BotDifficulty.NIGHTMARE -> CrimsonPrimary
+                    BotDifficulty.HUNTER -> TarnishedGold
+                    BotDifficulty.NIGHTMARE -> BrightCrimson
                 }
+                val shape = RoundedCornerShape(HexDeckTokens.TileCorner)
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) accent.copy(alpha = 0.16f) else Obsidian)
+                        .minimumInteractiveComponentSize()
+                        .clip(shape)
+                        .background(if (selected) accent.copy(alpha = 0.16f) else HexBackground)
                         .border(
                             width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else ZincBorder,
-                            shape = RoundedCornerShape(10.dp)
+                            color = if (selected) accent else HexBorder,
+                            shape = shape
                         )
-                        .clickable { onSelectDifficulty(diff) }
+                        .clickable(role = Role.RadioButton) { onSelectDifficulty(diff) }
                         .padding(horizontal = 6.dp, vertical = 8.dp)
                         .testTag("bot_diff_${diff.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
+                    FitButtonText(
                         text = diff.label.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (selected) accent else BoneWhite,
+                            color = if (selected) accent else TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp
-                        )
+                        ),
+                        minFontSize = 7.5.sp
                     )
                     Text(
                         text = "+${diff.winCoins}c",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = AshGray,
+                            color = TextSecondary,
                             fontSize = 9.sp
                         )
                     )
                 }
             }
         }
-        Button(
+        PrimaryActionButton(
+            text = if (deckReady) "CLASH VS ${selectedDifficulty.label.uppercase()} BOT"
+            else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
             onClick = onStartBattle,
             enabled = deckReady,
+            height = 50.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .testTag("start_battle_button"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CrimsonPrimary,
-                disabledContainerColor = Color(0xFF27272A)
-            )
-        ) {
-            Text(
-                if (deckReady) "CLASH VS ${selectedDifficulty.label.uppercase()} BOT"
-                else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
+                .testTag("start_battle_button")
+        )
     }
 }
 
@@ -220,39 +233,29 @@ fun StrangerModePanel(
     onJoinMatch: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        PrimaryActionButton(
+            text = if (deckReady) "FIND ONLINE MATCH (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
+            else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
             onClick = onQuickMatch,
             enabled = deckReady,
+            icon = Icons.Default.Public,
+            height = 50.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .testTag("quick_match_button"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CrimsonPrimary,
-                disabledContainerColor = Color(0xFF27272A)
-            )
-        ) {
-            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                if (deckReady) "FIND ONLINE MATCH (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
-                else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
+                .testTag("quick_match_button")
+        )
         if (waitingPublicMatches.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Obsidian.copy(alpha = 0.7f))
-                    .border(1.dp, ZincBorder, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
+                    .background(HexBackground.copy(alpha = 0.7f))
+                    .border(1.dp, HexBorder, RoundedCornerShape(HexDeckTokens.TileCorner))
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = "No open public duels yet. Tap Find Online Match to wait for the next challenger.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 11.sp),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -266,26 +269,34 @@ fun StrangerModePanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Obsidian)
-                        .border(1.dp, SuccessEmerald.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(HexDeckTokens.TileCorner))
+                        .background(HexBackground)
+                        .border(1.dp, SuccessEmerald.copy(alpha = 0.4f), RoundedCornerShape(HexDeckTokens.TileCorner))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(match.hostName, style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${match.roomCode} · 3-Card Duel", style = MaterialTheme.typography.bodySmall.copy(color = AshGray, fontSize = 10.sp))
+                        Text(match.hostName, style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${match.roomCode} · ${AppConfig.BATTLE_DECK_SIZE}-Card · ${AppConfig.BATTLE_ROUNDS}-Round Duel", style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 10.sp))
                     }
                     Button(
                         onClick = { onJoinMatch(match.id) },
                         enabled = deckReady,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessEmerald, contentColor = Obsidian),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        shape = RoundedCornerShape(HexDeckTokens.ButtonCorner),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SuccessEmerald,
+                            contentColor = HexBackground,
+                            disabledContainerColor = HexSurfaceHigh,
+                            disabledContentColor = TextMuted
+                        ),
                         modifier = Modifier.height(48.dp).testTag("join_lobby_${match.id}")
                     ) {
-                        Text("DUEL", style = MaterialTheme.typography.labelSmall.copy(color = Obsidian, fontWeight = FontWeight.Bold))
+                        FitButtonText(
+                            text = "DUEL",
+                            style = MaterialTheme.typography.labelSmall.copy(color = HexBackground, fontWeight = FontWeight.Bold)
+                        )
                     }
                 }
             }
@@ -303,27 +314,17 @@ fun FriendModePanel(
     var roomCodeInput by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        PrimaryActionButton(
+            text = if (deckReady) "CREATE PRIVATE ROOM (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
+            else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
             onClick = onCreatePrivateDuel,
             enabled = deckReady,
+            icon = Icons.Default.Groups,
+            height = 48.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
-                .testTag("create_friend_duel_button"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CrimsonPrimary,
-                disabledContainerColor = Color(0xFF27272A)
-            )
-        ) {
-            Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                if (deckReady) "CREATE PRIVATE ROOM (+${AppConfig.BATTLE_PVP_WIN_COINS}c)"
-                else "SELECT $missingCount MORE CARD${if (missingCount == 1) "" else "S"}",
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
+                .testTag("create_friend_duel_button")
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -333,26 +334,28 @@ fun FriendModePanel(
                 value = roomCodeInput,
                 onValueChange = { roomCodeInput = it.uppercase().take(10) },
                 placeholder = { Text("Room Code", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp), tint = AshGray) },
+                leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextSecondary) },
                 singleLine = true,
+                shape = RoundedCornerShape(HexDeckTokens.TileCorner),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CrimsonPrimary,
-                    unfocusedBorderColor = ZincBorder,
-                    focusedTextColor = BoneWhite,
-                    unfocusedTextColor = BoneWhite
+                    focusedBorderColor = BrightCrimson,
+                    unfocusedBorderColor = HexBorder,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    cursorColor = BrightCrimson
                 ),
                 modifier = Modifier
                     .weight(1f)
                     .testTag("friend_room_code_input")
             )
-            OutlinedButton(
+            SecondaryActionButton(
+                text = "JOIN",
                 onClick = { onJoinByCode(roomCodeInput) },
                 enabled = deckReady && roomCodeInput.trim().length >= 4,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.height(52.dp).testTag("join_friend_duel_button")
-            ) {
-                Text("JOIN", style = MaterialTheme.typography.labelLarge.copy(color = if (deckReady && roomCodeInput.trim().length >= 4) BoneWhite else AshGray))
-            }
+                borderColor = AntiqueBorder,
+                height = 52.dp,
+                modifier = Modifier.testTag("join_friend_duel_button")
+            )
         }
     }
 }
@@ -361,7 +364,8 @@ fun FriendModePanel(
 fun WaitingOpponentStage(
     match: BattleMatch,
     catalog: List<HorrorCard>,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    contentBottomPadding: Dp = 0.dp
 ) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
@@ -379,7 +383,12 @@ fun WaitingOpponentStage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 22.dp),
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 22.dp,
+                bottom = 22.dp + contentBottomPadding
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -388,14 +397,14 @@ fun WaitingOpponentStage(
                 .size(84.dp)
                 .alpha(pulse)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(CrimsonPrimary.copy(alpha = 0.35f), Color.Transparent)))
-                .border(1.5.dp, CrimsonPrimary.copy(alpha = 0.8f), CircleShape),
+                .background(Brush.radialGradient(listOf(BloodRed.copy(alpha = 0.45f), Color.Transparent)))
+                .border(1.5.dp, BrightCrimson.copy(alpha = 0.75f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (isFriendRoom) Icons.Default.Groups else Icons.Default.Radar,
                 contentDescription = "Waiting for opponent",
-                tint = CrimsonPrimary,
+                tint = BrightCrimson,
                 modifier = Modifier.size(38.dp)
             )
         }
@@ -403,7 +412,10 @@ fun WaitingOpponentStage(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = if (isFriendRoom) "Private Duel Ready" else "Searching Arena...",
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontFamily = PirataOneFontFamily,
+                color = TextPrimary
+            ),
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -411,29 +423,29 @@ fun WaitingOpponentStage(
             text = if (isFriendRoom) {
                 "Share this room code with a friend. The battle begins automatically when they join."
             } else {
-                "Your 3-card deck is live in the Public Lobby. Waiting for a challenger..."
+                "Your ${AppConfig.BATTLE_DECK_SIZE}-card hand is live in the Public Lobby. Waiting for a challenger..."
             },
-            style = MaterialTheme.typography.bodyMedium.copy(color = AshGray),
+            style = MaterialTheme.typography.bodyMedium.copy(color = TextSecondary),
             textAlign = TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(18.dp))
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(CryptSurface)
-                .border(1.5.dp, DeepCrimson, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(HexDeckTokens.PanelCorner))
+                .background(HexSurface)
+                .border(1.25.dp, BrightCrimson.copy(alpha = 0.5f), RoundedCornerShape(HexDeckTokens.PanelCorner))
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column {
-                Text("ROOM CODE", style = MaterialTheme.typography.labelSmall.copy(color = AshGray, fontSize = 9.sp, letterSpacing = 1.4.sp))
+                Text("ROOM CODE", style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary, fontSize = 9.sp, letterSpacing = 1.4.sp))
                 Text(
                     match.roomCode,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = CinzelFontFamily,
-                        color = BoneWhite,
+                        fontFamily = PirataOneFontFamily,
+                        color = TextPrimary,
                         letterSpacing = 3.sp
                     )
                 )
@@ -449,7 +461,7 @@ fun WaitingOpponentStage(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy room code",
-                    tint = if (copied) SuccessEmerald else CoinGold
+                    tint = if (copied) SuccessEmerald else TarnishedGold
                 )
             }
         }
@@ -460,31 +472,52 @@ fun WaitingOpponentStage(
 
         Spacer(modifier = Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(color = CrimsonPrimary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-            Text("Live Sync Active · +${AppConfig.BATTLE_PVP_WIN_COINS} Coins on Win", style = MaterialTheme.typography.bodySmall.copy(color = AshGray))
+            CircularProgressIndicator(color = BrightCrimson, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            Text("Live Sync Active · +${AppConfig.BATTLE_PVP_WIN_COINS} Coins on Win", style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary))
         }
 
         if (myCards.isNotEmpty()) {
             Spacer(modifier = Modifier.height(18.dp))
-            Text("YOUR LOCKED DECK", style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.4.sp))
+            Text(
+                "YOUR LOCKED ${AppConfig.BATTLE_DECK_SIZE}-CARD HAND",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextSecondary, letterSpacing = 1.4.sp)
+            )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                myCards.forEach { card ->
-                    HorrorCardView(card = card, isOwned = true, isCompact = true, modifier = Modifier.weight(1f))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                myCards.chunked(3).forEach { rowCards ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowCards.forEach { card ->
+                            HorrorCardView(
+                                card = card,
+                                isOwned = true,
+                                isCompact = true,
+                                animateAmbientEffects = false,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(3 - rowCards.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(22.dp))
-        OutlinedButton(
+        SecondaryActionButton(
+            text = "CANCEL & RETURN",
             onClick = onCancel,
-            shape = RoundedCornerShape(14.dp),
+            borderColor = AntiqueBorder,
+            height = 50.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
                 .testTag("cancel_waiting_match_button")
-        ) {
-            Text("CANCEL & RETURN", style = MaterialTheme.typography.labelLarge.copy(color = AshGray))
-        }
+        )
     }
 }

@@ -46,9 +46,9 @@ fun attemptAutoSignIn(
 ) {
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
-        return
+    } else {
+        onUnauthenticated()
     }
-    if (Firebase.auth.currentUser != null) onAuthSuccess() else onUnauthenticated()
 }
 
 /**

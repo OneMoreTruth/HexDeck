@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,15 +16,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -64,8 +70,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -86,6 +94,7 @@ import com.example.model.formatCount
 import com.example.model.formatPackCountdown
 import com.example.ui.PackStage
 import kotlinx.coroutines.delay
+import com.example.ui.components.FitButtonText
 import com.example.ui.components.FlippableCard
 import com.example.ui.components.GemsComingSoonDialog
 import com.example.ui.components.InteractivePackRipView
@@ -147,7 +156,6 @@ fun PackScreen(
                 is PackStage.Idle -> PackVaultView(
                     player = player,
                     catalogCount = catalog.size,
-                    recentPulls = recentPulls,
                     selectedTier = selectedTier,
                     notificationsEnabled = notificationsEnabled,
                     onToggleNotifications = onToggleNotifications,
@@ -178,6 +186,7 @@ fun PackScreen(
                             currentStage.isFreePack -> "FREE STANDARD CRYPT"
                             else -> null
                         },
+                        cardCount = currentStage.pulls.size,
                         onRipFinished = onTearPack
                     )
                 }
@@ -233,173 +242,6 @@ fun PackScreen(
     }
     if (showGemsComingSoon) {
         GemsComingSoonDialog(onDismiss = { showGemsComingSoon = false })
-    }
-}
-
-@Composable
-private fun FeaturedCryptHero(
-    tier: PackTier,
-    player: PlayerProfile,
-    catalogCount: Int,
-    onOpenPack: () -> Unit
-) {
-    val balance = when {
-        tier.isGemsOnly -> player.gems
-        tier.usesShards -> player.shards
-        else -> player.coins
-    }
-    val canOpen = catalogCount > 0 && (tier.isGemsOnly || balance >= tier.cost)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF261014), Color(0xFF15151B), Color(0xFF20170D))
-                )
-            )
-            .border(1.dp, tier.accentColor.copy(alpha = 0.72f), RoundedCornerShape(22.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Image(
-            painter = painterResource(id = tier.artResId ?: PackOpeningConfig.PACK_TEXTURE_RES_ID),
-            contentDescription = tier.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(128.dp)
-                .aspectRatio(0.67f)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, tier.accentColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Text(
-                "FEATURED PACK",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = tier.accentColor,
-                    letterSpacing = 1.4.sp
-                )
-            )
-            Text(
-                tier.title.uppercase(),
-                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.8.sp)
-            )
-            Text(
-                tier.tagline,
-                style = MaterialTheme.typography.bodySmall.copy(color = AshGray),
-                maxLines = 2
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PackMetaBadge("CARDS", tier.cardCount.toString(), BoneWhite, Modifier.weight(1f))
-                PackMetaBadge("ODDS", tier.guaranteeText, tier.accentColor, Modifier.weight(1.35f))
-            }
-            Button(
-                onClick = onOpenPack,
-                enabled = canOpen,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CoinGold,
-                    contentColor = Obsidian,
-                    disabledContainerColor = ZincBorder,
-                    disabledContentColor = AshGray
-                )
-            ) {
-                Text(
-                    if (canOpen) "OPEN PACK" else "NEED ${tier.cost} ${tier.currency.label.uppercase()}",
-                    style = MaterialTheme.typography.labelLarge.copy(color = if (canOpen) Obsidian else AshGray)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentPullsStrip(cards: List<HorrorCard>) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "RECENT PULLS",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = BoneWhite,
-                    letterSpacing = 1.5.sp,
-                    fontSize = 12.sp
-                )
-            )
-            Text(
-                "CATALOG",
-                style = MaterialTheme.typography.labelSmall.copy(color = AshGray, letterSpacing = 1.sp)
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        if (cards.isEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CryptSurface)
-                    .border(1.dp, ZincBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Style, contentDescription = null, tint = AshGray, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    "No pulls yet. Open your first pack to start your collection.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
-                )
-            }
-        } else {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(cards, key = { it.id }) { card ->
-                    Column(
-                        modifier = Modifier
-                            .width(112.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CryptSurface)
-                            .border(1.dp, card.rarity.color.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                            .padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        card.artResId?.let { artId ->
-                            Image(
-                                painter = painterResource(id = artId),
-                                contentDescription = card.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(0.67f)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            card.name,
-                            style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, fontSize = 9.sp),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            card.rarity.displayName.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(color = card.rarity.color, fontSize = 8.sp)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -518,7 +360,6 @@ private fun PackArtPlaceholder(
 private fun PackVaultView(
     player: PlayerProfile,
     catalogCount: Int,
-    recentPulls: List<HorrorCard>,
     selectedTier: PackTier,
     notificationsEnabled: Boolean,
     onToggleNotifications: () -> Unit,
@@ -544,9 +385,9 @@ private fun PackVaultView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("The Crypt", style = MaterialTheme.typography.displayMedium)
+                Text("Pack Vault", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    "${player.packsOpened} packs opened · build your binder",
+                    "Packs Opened: ${player.packsOpened}",
                     style = MaterialTheme.typography.bodySmall.copy(color = AshGray)
                 )
             }
@@ -573,20 +414,9 @@ private fun PackVaultView(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        FeaturedCryptHero(
-            tier = selectedTier,
-            player = player,
-            catalogCount = catalogCount,
-            onOpenPack = { onBuyPack(selectedTier, false, false) }
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        RecentPullsStrip(cards = recentPulls)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Daily Login Tribute (+300 Coins, supports 1-2 Standard Crypt Packs/day with active play)
+        // 7-Day Daily Login Reward Banner
+        val dailyState = player.dailyLoginState()
+        val dailyReward = dailyState.activeRewardDay
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -618,12 +448,12 @@ private fun PackVaultView(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Daily Crypt Tribute",
+                    text = "7-Day Login · Day ${dailyReward.day} of 7",
                     style = MaterialTheme.typography.titleSmall.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
                 )
                 Text(
-                    text = if (dailyBonusAvailable) "+${AppConfig.DAILY_LOGIN_REWARD_COINS} Coins ready to claim today"
-                    else "Claimed today · Returns tomorrow",
+                    text = if (dailyBonusAvailable) dailyReward.summaryLine()
+                    else "Claimed today · Day ${dailyReward.day} unlocks tomorrow",
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = if (dailyBonusAvailable) CoinGold else AshGray,
                         fontSize = 11.sp
@@ -633,6 +463,7 @@ private fun PackVaultView(
             Button(
                 onClick = onClaimDailyBonus,
                 enabled = dailyBonusAvailable,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CoinGold,
@@ -642,7 +473,7 @@ private fun PackVaultView(
                 ),
                 modifier = Modifier.height(48.dp).testTag("claim_daily_bonus_button")
             ) {
-                Text(
+                FitButtonText(
                     text = if (dailyBonusAvailable) "CLAIM" else "DONE",
                     style = MaterialTheme.typography.labelLarge.copy(
                         color = if (dailyBonusAvailable) Obsidian else AshGray,
@@ -706,6 +537,7 @@ private fun PackVaultView(
                     Button(
                         onClick = { onBuyPack(PackTier.STANDARD, true, false) },
                         enabled = catalogCount > 0,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("claim_free_pack_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -715,7 +547,10 @@ private fun PackVaultView(
                             disabledContentColor = AshGray
                         )
                     ) {
-                        Text("OPEN STANDARD CRYPT", style = MaterialTheme.typography.labelLarge.copy(color = Obsidian, fontSize = 11.sp))
+                        FitButtonText(
+                            text = "OPEN STANDARD CRYPT",
+                            style = MaterialTheme.typography.labelLarge.copy(color = Obsidian, fontSize = 11.sp)
+                        )
                     }
                 }
             }
@@ -928,14 +763,12 @@ private fun PackVaultView(
                 PackMetaBadge("POOL", selectedTier.poolFocus, BoneWhite, Modifier.weight(1.2f))
             }
             Spacer(modifier = Modifier.height(12.dp))
-            val tierRates = selectedTier.dropRates
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Rarity.entries.forEach { rarity ->
-                    val pct = tierRates[rarity] ?: 0.0
-                    val label = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else "$pct%"
+                    val label = AppConfig.formatCompactRarityDropRate(rarity, selectedTier.id)
                     OddsChip(rarity.shortCode, label, rarity.color, Modifier.weight(1f))
                 }
             }
@@ -943,9 +776,10 @@ private fun PackVaultView(
             TextButton(onClick = { onShowPackRates(selectedTier) }) {
                 Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(14.dp), tint = BoneWhite)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
+                FitButtonText(
                     text = "VIEW FULL DROP RATES & SHARD RULES",
-                    style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, letterSpacing = 0.8.sp)
+                    style = MaterialTheme.typography.labelSmall.copy(color = BoneWhite, letterSpacing = 0.6.sp),
+                    minFontSize = 8.sp
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -958,6 +792,7 @@ private fun PackVaultView(
                     }
                 },
                 enabled = selectedTier.isGemsOnly || canOpen,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -966,7 +801,7 @@ private fun PackVaultView(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = when {
                         selectedTier.isGemsOnly -> Color(0xFF27272A)
-                        selectedTier.usesShards -> Color(0xFF9333EA)
+                        selectedTier.usesShards -> Color(0xFF7C5187)
                         else -> CrimsonPrimary
                     },
                     contentColor = if (selectedTier.isGemsOnly) CoinGold else BoneWhite,
@@ -984,8 +819,8 @@ private fun PackVaultView(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                Spacer(modifier = Modifier.width(6.dp))
+                FitButtonText(
                     text = when {
                         selectedTier.isGemsOnly -> "${formatCount(selectedTier.cost)} GEMS · COMING SOON"
                         catalogCount == 0 -> "AWAITING CARD CATALOG"
@@ -1005,10 +840,11 @@ private fun PackVaultView(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedButton(
                     onClick = onShowGemsComingSoon,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text(
+                    FitButtonText(
                         text = "OR ${selectedTier.gemCost} GEMS · COMING SOON",
                         style = MaterialTheme.typography.labelLarge.copy(color = CoinGold, fontSize = 11.sp)
                     )
@@ -1219,6 +1055,7 @@ private fun TimedFreePackCard(
         Button(
             onClick = onClaimTimedPack,
             enabled = isReady && catalogCount > 0,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -1236,8 +1073,8 @@ private fun TimedFreePackCard(
                 contentDescription = null,
                 modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
+            Spacer(modifier = Modifier.width(6.dp))
+            FitButtonText(
                 text = when {
                     catalogCount == 0 -> "AWAITING CARD CATALOG"
                     isReady -> "CLAIM FREE PACK"
@@ -1282,10 +1119,13 @@ private fun PackRevealGridView(
 ) {
     val allRevealed = pulls.all { it.isRevealed }
     val highestRarity = pulls.filter { it.isRevealed }.maxByOrNull { it.card.rarity.rank }?.card?.rarity
+    val density = LocalDensity.current.density
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1303,14 +1143,21 @@ private fun PackRevealGridView(
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (i in 0 until minOf(3, pulls.size)) {
                 val p = pulls[i]
-                FlippableCard(
-                    card = p.card,
-                    isRevealed = p.isRevealed,
-                    onFlip = { onFlipCard(i) },
-                    pullBadge = if (p.isNew) "NEW" else "DUP",
-                    isCompact = true,
-                    modifier = Modifier.weight(1f).testTag("pulled_card_$i")
-                )
+                DealtCardSlot3D(
+                    index = i,
+                    total = pulls.size,
+                    density = density,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    FlippableCard(
+                        card = p.card,
+                        isRevealed = p.isRevealed,
+                        onFlip = { onFlipCard(i) },
+                        pullBadge = if (p.isNew) "NEW" else "DUP",
+                        isCompact = true,
+                        modifier = Modifier.fillMaxWidth().testTag("pulled_card_$i")
+                    )
+                }
             }
         }
         if (pulls.size > 3) {
@@ -1318,14 +1165,21 @@ private fun PackRevealGridView(
             Row(modifier = Modifier.fillMaxWidth(0.72f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (i in 3 until pulls.size) {
                     val p = pulls[i]
-                    FlippableCard(
-                        card = p.card,
-                        isRevealed = p.isRevealed,
-                        onFlip = { onFlipCard(i) },
-                        pullBadge = if (p.isNew) "NEW" else "DUP",
-                        isCompact = true,
-                        modifier = Modifier.weight(1f).testTag("pulled_card_$i")
-                    )
+                    DealtCardSlot3D(
+                        index = i,
+                        total = pulls.size,
+                        density = density,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        FlippableCard(
+                            card = p.card,
+                            isRevealed = p.isRevealed,
+                            onFlip = { onFlipCard(i) },
+                            pullBadge = if (p.isNew) "NEW" else "DUP",
+                            isCompact = true,
+                            modifier = Modifier.fillMaxWidth().testTag("pulled_card_$i")
+                        )
+                    }
                 }
             }
         }
@@ -1354,20 +1208,22 @@ private fun PackRevealGridView(
         if (!allRevealed) {
             Button(
                 onClick = onFlipAll,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("flip_all_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
             ) {
-                Text("REVEAL ALL", style = MaterialTheme.typography.labelLarge)
+                FitButtonText(text = "REVEAL ALL", style = MaterialTheme.typography.labelLarge)
             }
         } else {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onReturn,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.weight(1f).height(50.dp).testTag("return_to_vault_button"),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("VAULT", style = MaterialTheme.typography.labelLarge)
+                    FitButtonText(text = "VAULT", style = MaterialTheme.typography.labelLarge)
                 }
                 val unitSuffix = when {
                     tier.isGemsOnly -> " G"
@@ -1378,15 +1234,16 @@ private fun PackRevealGridView(
                 Button(
                     onClick = onOpenAnother,
                     enabled = canBuyAgain && !tier.isGemsOnly,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.weight(1.3f).height(50.dp).testTag("open_another_button"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (tier.usesShards && !isFreePack && !isTimedFreePack) Color(0xFF9333EA) else CrimsonPrimary,
+                        containerColor = if (tier.usesShards && !isFreePack && !isTimedFreePack) Color(0xFF7C5187) else CrimsonPrimary,
                         disabledContainerColor = Color(0xFF27272A)
                     )
                 ) {
-                    Text(
-                        when {
+                    FitButtonText(
+                        text = when {
                             isTimedFreePack -> "NEXT IN ${AppConfig.FREE_PACK_COOLDOWN_HOURS}H"
                             isFreePack && freePacksRemaining > 0 -> "OPEN FREE ($freePacksRemaining)"
                             isFreePack -> "NO FREE LEFT"
@@ -1400,6 +1257,47 @@ private fun PackRevealGridView(
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun DealtCardSlot3D(
+    index: Int,
+    total: Int,
+    density: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val dealProgress = remember(index) { Animatable(0f) }
+    LaunchedEffect(index) {
+        delay((index * 75L).coerceAtMost(420L))
+        dealProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    val t = dealProgress.value
+    val mid = (total - 1) / 2f
+    val spread = index - mid
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            translationY = (1f - t) * 190f
+            translationX = (1f - t) * (-spread * 28f)
+            rotationX = (1f - t) * 42f
+            rotationY = (1f - t) * (spread * -16f)
+            rotationZ = (1f - t) * (spread * 6f)
+            scaleX = 0.72f + 0.28f * t
+            scaleY = 0.72f + 0.28f * t
+            alpha = (t * 1.6f).coerceIn(0f, 1f)
+            cameraDistance = 13f * density
+        }
+    ) {
+        content()
     }
 }
 
@@ -1430,13 +1328,13 @@ private fun DropOddsDialog(onDismiss: () -> Unit) {
                             Column {
                                 Text(rarity.displayName, style = MaterialTheme.typography.titleSmall.copy(color = rarity.color))
                                 Text(
-                                    "Burn: ${rarity.burnValue} Shards · Craft: ${rarity.craftCost}",
+                                    "Burn: +${rarity.burnValue} Soul Shards",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp)
                                 )
                             }
                         }
                         Text(
-                            "${rarity.dropRatePercent}%",
+                            AppConfig.formatRarityDropRate(rarity),
                             style = MaterialTheme.typography.labelMedium.copy(color = BoneWhite, fontWeight = FontWeight.Bold)
                         )
                     }
